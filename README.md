@@ -6,10 +6,11 @@ Modbus/TCP — the protocol that still runs much of the world's industrial equip
 including solar inverters *and residential heat pumps* — has **no authentication, no
 authorization, and no encryption**. Anyone who can open a TCP connection to port `502`
 can read every sensor and *write every setpoint*. This project makes that real: a
-simulated **smart home** — a solar-inverter PLC and a heat-pump PLC, linked by an
-SG Ready PV-surplus energy manager — a proper control dashboard (HMI), an ICS gateway
-between them, and an attacker that turns the heating off in winter, poisons the hot-water
-tank, and corrupts safety settings **while you watch the HMI react in real time**.
+simulated **smart home** — a solar-inverter PLC, a heat-pump PLC and a grid-meter PLC,
+linked by an SG Ready PV-surplus energy manager — a proper control dashboard (HMI), an ICS
+gateway between them, and an attacker that turns the heating off in winter, poisons the
+hot-water tank, falsifies the meter to hijack the energy manager, and corrupts safety
+settings **while you watch the HMI react in real time**.
 
 > ⚠️ **Scope & ethics.** Everything here is *simulated* and runs on your own machine /
 > a local Docker network. The included attacker tools exist to demonstrate the risk
@@ -31,9 +32,10 @@ manager is soaking PV surplus into the hot-water tank.*
 | --- | --- | --- |
 | **Solar PLC** | A fake solar inverter: a Modbus/TCP server exposing a realistic **SunSpec** register map, driven by a solar-day physics simulation. No auth, by design. | `pymodbus` |
 | **Heat-pump PLC** | A fake air-to-water heat pump: a Modbus/TCP server with a vendor-style register map (flow/return/DHW/room temps, compressor, COP, **SG Ready**, frost & Legionella protection), driven by a thermal simulation. | `pymodbus` |
-| **Gateway (ICS)** | Polls both PLCs over Modbus, decodes them into clean JSON with a combined home-energy summary, translates config back into Modbus writes, and runs the **home-energy manager (HEMS)** that drives SG Ready from PV surplus. | `FastAPI` |
-| **HMI** | A dark SCADA-style web dashboard: live home power-flow graph, plus solar-inverter and heat-pump panels with controls. | `FastAPI` + WebSocket + `Chart.js` |
-| **Attacker** | A CLI of unauthenticated Modbus attacks against both PLCs: recon, full read, kill-switch/throttle/over-voltage (solar) and freeze/scald/Legionella/disable-protection/compressor-abuse (heat pump). | `pwntools` + `pymodbus` |
+| **Energy meter PLC** | A fake grid-connection meter: a Modbus/TCP server with a vendor-style map (per-phase voltage, frequency, signed import/export power, energy totals) and a writable **CT ratio / offset** calibration — the classic metering attack surface. | `pymodbus` |
+| **Gateway (ICS)** | Polls all three PLCs over Modbus, decodes them into clean JSON with a combined home-energy summary, translates config back into Modbus writes, runs the **home-energy manager (HEMS)** that drives SG Ready from the meter's PV surplus, and cross-checks the meter against the inverter to flag tampering. | `FastAPI` |
+| **HMI** | A dark SCADA-style web dashboard: live home power-flow graph, solar-inverter and heat-pump panels with controls, and a grid-meter panel with an import/export gauge and a tamper warning. | `FastAPI` + WebSocket + `Chart.js` |
+| **Attacker** | A CLI of unauthenticated Modbus attacks against every PLC: recon, full read, kill-switch/throttle/over-voltage (solar), freeze/scald/Legionella/disable-protection/compressor-abuse (heat pump), and meter spoof/overbill/blackout that falsify readings and hijack the HEMS. | `pwntools` + `pymodbus` |
 
 ### Architecture
 
@@ -46,6 +48,7 @@ flowchart LR
     subgraph field [field_net - internal and isolated]
         PLC["Solar inverter PLC<br/>SunSpec · Modbus/TCP :502"]
         HP["Heat pump PLC<br/>SG Ready · Modbus/TCP :502"]
+        MT["Energy meter PLC<br/>CT ratio · Modbus/TCP :502"]
     end
 
     GW["Gateway / ICS<br/>+ energy manager (HEMS)<br/>:8001"]
@@ -60,12 +63,14 @@ flowchart LR
 
     PLC <-->|Modbus/TCP| GW
     HP <-->|Modbus/TCP| GW
+    MT <-->|Modbus/TCP| GW
     GW <-->|REST / WebSocket| HMI
     Browser --> HMI
     ATT -. "Modbus/TCP, no auth (exposed overlay only)" .-> PLC
     ATT -. "no auth (exposed overlay only)" .-> HP
+    ATT -. "no auth (exposed overlay only)" .-> MT
 
-    linkStyle 4,5 stroke:#dc3c3d,stroke-width:2px
+    linkStyle 5,6,7 stroke:#dc3c3d,stroke-width:2px
 ```
 
 The gateway is the only component on both `field_net` and `control_net`, so in the
@@ -116,6 +121,30 @@ stores the surplus as hot water; otherwise it falls back to *normal*. (It backs 
 something external has forced *blocked* or *ordered*, so an attacker's or operator's
 override stays put.) The HMI shows this live — and because SG Ready sits on the same
 unauthenticated registers as everything else, the attacker can hijack it too.
+
+### Energy meter & attacking the automation
+
+The most interesting target isn't an actuator — it's the **sensor the automation trusts**.
+A grid-connection energy meter (Eastron, Carlo Gavazzi, Schneider, …) reports the net
+power at the house's connection point over Modbus, and the HEMS reads it to decide when
+there's PV surplus. Meters also expose a **writable CT ratio / calibration**, which is the
+classic real-world meter attack: you don't race the live reading, you corrupt the
+calibration once and *every* reading is wrong from then on.
+
+So the attacker skips the heat pump entirely and lies to the meter:
+
+- `meter-spoof` writes a large negative offset so the meter invents export that doesn't
+  exist → the HEMS "sees" surplus and pushes the heat pump into SG Ready *encouraged*,
+  heating the hot-water tank on fake data, even at night;
+- `meter-overbill` corrupts the CT ratio so energy totals are systematically wrong
+  (metering fraud);
+- `meter-blackout` zeroes the CT ratio so real export is hidden and surplus is wasted.
+
+This is a one-device lie that moves a *different* device — a compact illustration of why
+unauthenticated sensors are as dangerous as unauthenticated actuators. The gateway does
+cross-check the meter against the inverter and the HMI shows a **tamper warning** when they
+disagree, so the lie is at least *observable* — but the naive HEMS still acts on it, which
+is the point: detection isn't mitigation if nothing is wired to stop on it.
 
 ---
 
@@ -178,6 +207,13 @@ $C --host heatpump --port 502 legionella          # tank too cold + cycle off �
 $C --host heatpump --port 502 disable-protection  # frost + Legionella protection off (silent)
 $C --host heatpump --port 502 compressor-abuse    # zero the cycle dwell, force continuous max run
 $C --host heatpump --port 502 hp-restore          # put the heat pump back to safe defaults
+
+# Energy meter (--host meter --port 502) — attack the automation, not the actuator
+$C --host meter --port 502 meter-dump             # reads the meter, no auth
+$C --host meter --port 502 meter-spoof            # fake export → HEMS boosts the heat pump on a lie
+$C --host meter --port 502 meter-overbill         # corrupt CT ratio → metering fraud
+$C --host meter --port 502 meter-blackout         # report ~0 → hide real export
+$C --host meter --port 502 meter-restore          # reset the meter calibration
 ```
 
 Every one of those took no password, no key, no exploit — just a TCP connection.
@@ -192,6 +228,7 @@ You need [uv](https://docs.astral.sh/uv/). Run each component in its own termina
 uv sync
 uv run pwn-plc        # solar inverter on 127.0.0.1:5020
 uv run pwn-heatpump   # heat pump on 127.0.0.1:5021
+uv run pwn-meter      # grid meter on 127.0.0.1:5022
 uv run pwn-gateway    # ICS gateway on :8001
 uv run pwn-hmi        # dashboard on http://localhost:8000
 ```
@@ -208,6 +245,10 @@ uv run pwn-attacker hp-dump         # heat pump
 uv run pwn-attacker freeze
 uv run pwn-attacker scald
 uv run pwn-attacker hp-restore
+
+uv run pwn-attacker meter-dump      # energy meter
+uv run pwn-attacker meter-spoof     # fake export → HEMS boosts the heat pump
+uv run pwn-attacker meter-restore
 ```
 
 Configuration is environment-driven; see [`.env.example`](.env.example). To use it:
@@ -272,12 +313,13 @@ Project layout:
 ```text
 src/pwn_modbus/
   sunspec/        # SunSpec register map + generic value codec + in-memory store
-  modbus_server.py # shared Modbus datastore block + async server used by both PLCs
+  modbus_server.py # shared Modbus datastore block + async server used by every PLC
   plc/            # solar-inverter server, solar-day simulation, control/safety policy
   heatpump/       # heat-pump server, thermal simulation, SG Ready + protection policy
-  gateway/        # Modbus client for both devices + FastAPI REST + the HEMS loop
-  hmi/            # FastAPI + WebSocket + Chart.js smart-home dashboard
-  attacker/       # recon (pwntools) + solar and heat-pump exploit scenarios (pymodbus)
+  meter/          # grid-meter server + simulation (writable CT ratio / offset)
+  gateway/        # Modbus client for every device + FastAPI REST + the HEMS loop
+  hmi/            # FastAPI + WebSocket + Chart.js smart-home dashboard (+ SVG gauges)
+  attacker/       # recon (pwntools) + solar, heat-pump and meter scenarios (pymodbus)
 ```
 
 ## License

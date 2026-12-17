@@ -61,9 +61,16 @@ HP_THERMAL_MAX_W = _float("HP_THERMAL_MAX_W", 9000.0)  # peak thermal output
 DHW_SAFE_MIN_C = _float("DHW_SAFE_MIN_C", 55.0)  # below -> Legionella risk
 DHW_SAFE_MAX_C = _float("DHW_SAFE_MAX_C", 60.0)  # above -> scald risk
 
+# --- Energy meter (a third simulated PLC: grid-connection meter) -----------------
+METER_BIND = _str("METER_BIND", "0.0.0.0")
+METER_PORT = _int("METER_PORT", 5022)  # 502 in its container; 5022 locally
+METER_UNIT_ID = _int("METER_UNIT_ID", 1)
+METER_BASE_LOAD_W = _float("METER_BASE_LOAD_W", 1500.0)  # household base load at the meter
+
 # --- Gateway (ICS: Modbus client -> clean REST/JSON) -----------------------------
 PLC_HOST = _str("PLC_HOST", "127.0.0.1")
 HEATPUMP_HOST = _str("HEATPUMP_HOST", "127.0.0.1")
+METER_HOST = _str("METER_HOST", "127.0.0.1")
 
 # Home energy manager: when PV surplus exceeds the threshold, nudge the heat pump
 # into SG Ready "encouraged" so it soaks the surplus into the hot-water tank.

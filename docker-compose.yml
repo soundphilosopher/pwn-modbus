@@ -1,11 +1,11 @@
 # SECURE topology (the way an ICS network *should* be segmented).
 #
-#   field_net   (internal)  : PLCs (solar + heat pump) <-> Gateway only. No route off it.
+#   field_net   (internal)  : PLCs (solar, heat pump, meter) <-> Gateway only. No route off it.
 #   control_net             : Gateway <-> HMI.
 #   exposed_net             : where the attacker lives. The PLCs are NOT on it.
 #
 # Only the HMI publishes a port to your host (the browser). The attacker container
-# sits on exposed_net and simply cannot reach either PLC's Modbus port — attacks fail.
+# sits on exposed_net and simply cannot reach any PLC's Modbus port — attacks fail.
 #
 #   docker compose up --build
 #   # browse http://localhost:8000
@@ -31,6 +31,14 @@ services:
     networks:
       - field_net
 
+  meter:
+    build: .
+    command: pwn-meter
+    environment:
+      METER_PORT: "502"
+    networks:
+      - field_net
+
   gateway:
     build: .
     command: pwn-gateway
@@ -39,10 +47,13 @@ services:
       PLC_PORT: "502"
       HEATPUMP_HOST: heatpump
       HEATPUMP_PORT: "502"
+      METER_HOST: meter
+      METER_PORT: "502"
       GATEWAY_PORT: "8001"
     depends_on:
       - plc
       - heatpump
+      - meter
     networks:
       - field_net
       - control_net
@@ -69,6 +80,8 @@ services:
       PLC_PORT: "502"
       HEATPUMP_HOST: heatpump
       HEATPUMP_PORT: "502"
+      METER_HOST: meter
+      METER_PORT: "502"
     networks:
       - exposed_net
 

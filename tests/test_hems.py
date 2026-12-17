@@ -17,41 +17,62 @@ class _FakeLink:
         self.writes.append((name, value))
 
 
-def _run_hems(solar: dict, heatpump: dict):
+def _run_hems(heatpump: dict, surplus: float):
     link = _FakeLink()
-    asyncio.run(api._run_hems({"heatpump": link}, solar, heatpump))
+    asyncio.run(api._run_hems({"heatpump": link}, heatpump, surplus))
     return link.writes
 
 
 def test_high_surplus_encourages():
-    solar = {"ac_power_w": 8000.0, "load_w": 1000.0}  # 7 kW surplus
-    hp = {"sg_state": reg.SG_NORMAL}
-    writes = _run_hems(solar, hp)
+    writes = _run_hems({"sg_state": reg.SG_NORMAL}, 7000.0)
     assert ("SG1", 0) in writes
     assert ("SG2", 1) in writes  # encouraged
 
 
 def test_low_surplus_returns_to_normal():
-    solar = {"ac_power_w": 1200.0, "load_w": 1000.0}  # only 200 W surplus
-    hp = {"sg_state": reg.SG_ENCOURAGED}
-    writes = _run_hems(solar, hp)
+    writes = _run_hems({"sg_state": reg.SG_ENCOURAGED}, 200.0)
     assert ("SG2", 0) in writes  # back to normal
 
 
 def test_no_change_when_already_correct():
-    solar = {"ac_power_w": 8000.0, "load_w": 1000.0}
-    hp = {"sg_state": reg.SG_ENCOURAGED}  # already encouraged
-    assert _run_hems(solar, hp) == []
+    assert _run_hems({"sg_state": reg.SG_ENCOURAGED}, 7000.0) == []
 
 
 def test_backs_off_when_externally_blocked():
-    solar = {"ac_power_w": 8000.0, "load_w": 1000.0}
-    hp = {"sg_state": reg.SG_BLOCKED}  # attacker / manual override
-    assert _run_hems(solar, hp) == []
+    assert _run_hems({"sg_state": reg.SG_BLOCKED}, 7000.0) == []
 
 
 def test_disabled_hems_writes_nothing(monkeypatch):
     monkeypatch.setattr(config, "HEMS_ENABLE", False)
-    solar = {"ac_power_w": 8000.0, "load_w": 1000.0}
-    hp = {"sg_state": reg.SG_NORMAL}
-    assert _run_hems(solar, hp) == []
+    assert _run_hems({"sg_state": reg.SG_NORMAL}, 7000.0) == []
+
+
+# --- surplus source + meter plausibility -------------------------------------
+
+
+def test_surplus_prefers_the_meter():
+    solar = {"ac_power_w": 1000.0, "load_w": 1000.0}  # inverter sees no surplus
+    meter = {"export_w": 5000.0}  # but the (spoofed) meter claims 5 kW export
+    assert api._surplus_w(solar, meter) == 5000.0
+
+
+def test_surplus_falls_back_to_inverter_without_meter():
+    solar = {"ac_power_w": 4000.0, "load_w": 1000.0}
+    assert api._surplus_w(solar, None) == 3000.0
+
+
+def test_home_summary_flags_implausible_meter():
+    solar = {"ac_power_w": 1000.0, "load_w": 1000.0}  # expected export ~0
+    hp = {"elec_w": 0.0}
+    plausible = {"import_w": 0.0, "export_w": 0.0}
+    lying = {"import_w": 0.0, "export_w": 6000.0}
+    assert api._home_summary(solar, hp, plausible)["meter_plausible"] is True
+    assert api._home_summary(solar, hp, lying)["meter_plausible"] is False
+
+
+def test_spoofed_meter_fools_hems():
+    """A spoofed meter reporting fake export makes the HEMS encourage the heat pump."""
+    solar = {"ac_power_w": 500.0, "load_w": 1500.0}  # truly importing, no surplus
+    meter = {"export_w": 8000.0}  # attacker's fake export
+    writes = _run_hems({"sg_state": reg.SG_NORMAL}, api._surplus_w(solar, meter))
+    assert ("SG2", 1) in writes  # boosted on fake data

@@ -16,6 +16,7 @@ from types import ModuleType
 from pymodbus.client import AsyncModbusTcpClient
 
 from ..heatpump import registers as hp
+from ..meter import registers as meter_reg
 from ..sunspec import registers as reg
 from ..sunspec.store import RegisterStore
 
@@ -142,5 +143,30 @@ def decode_heatpump(store: RegisterStore) -> dict:
         "frost_enabled": store.get_point("Frost_Ena") == 1,
         "legionella_enabled": store.get_point("Legion_Ena") == 1,
         "min_cycle_s": store.get_point("MinCycle_s"),
+        "risks": risks,
+    }
+
+
+def decode_meter(store: RegisterStore) -> dict:
+    """Project the energy-meter store into the HMI's flat telemetry view."""
+    evt = store.get_point("Evt")
+    p_total = store.get_scaled("P_total")  # + import, - export
+    ct = store.get_scaled("CT_Ratio")
+    risks = [name for bit, name in meter_reg.EVT_NAMES.items() if evt & bit]
+    return {
+        "manufacturer": store.get_string("Mn"),
+        "model": store.get_string("Md"),
+        "serial": store.get_string("SN"),
+        "firmware": store.get_string("Vr"),
+        "voltage_v": round(store.get_scaled("V_L1"), 1),
+        "freq_hz": round(store.get_scaled("Freq"), 2),
+        "p_total_w": round(p_total, 1),
+        "import_w": round(max(0.0, p_total), 1),
+        "export_w": round(max(0.0, -p_total), 1),
+        "power_factor": round(store.get_scaled("PF"), 3),
+        "e_import_wh": store.get_point("E_import"),
+        "e_export_wh": store.get_point("E_export"),
+        "ct_ratio": round(ct, 3),
+        "offset_w": round(store.get_scaled("P_Offset"), 1),
         "risks": risks,
     }

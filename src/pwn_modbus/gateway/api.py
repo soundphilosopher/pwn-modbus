@@ -1,10 +1,14 @@
 """The ICS gateway's REST API.
 
-Polls both PLCs (solar inverter + heat pump) over Modbus, caches the decoded telemetry
-with a combined home-energy summary, and exposes it as JSON. Config POSTs are routed to
-the right device and translated into Modbus writes. The gateway also runs the home-energy
-manager (HEMS): when PV surplus is high it nudges the heat pump into SG Ready "encouraged"
-so the surplus is stored as hot water.
+Polls the simulated PLCs (solar inverter, heat pump, grid meter) over Modbus, caches the
+decoded telemetry with a combined home-energy summary, and exposes it as JSON. Config
+POSTs are routed to the right device and translated into Modbus writes. The gateway also
+runs the home-energy manager (HEMS): when there is PV surplus — read from the grid meter —
+it nudges the heat pump into SG Ready "encouraged" so the surplus is stored as hot water.
+
+Because the HEMS trusts the meter, a falsified meter reading steers the automation. The
+gateway cross-checks the meter against the inverter and flags gross divergence, so the lie
+is at least *observable* even though the naive HEMS still acts on it.
 
 This is the only component the HMI talks to; the HMI never touches Modbus directly.
 """
@@ -21,8 +25,9 @@ from pydantic import BaseModel, Field
 
 from .. import config
 from ..heatpump import registers as hp
+from ..meter import registers as meter_reg
 from ..sunspec import registers as solar_reg
-from .modbus_client import DeviceLink, decode_heatpump, decode_solar
+from .modbus_client import DeviceLink, decode_heatpump, decode_meter, decode_solar
 
 log = logging.getLogger("pwn_modbus.gateway")
 
@@ -50,9 +55,14 @@ class HeatPumpConfig(BaseModel):
     min_cycle_s: int | None = Field(default=None, ge=0)
 
 
+class MeterConfig(BaseModel):
+    ct_ratio: float | None = Field(default=None, ge=0, le=60)
+
+
 class ConfigRequest(BaseModel):
     solar: SolarConfig | None = None
     heatpump: HeatPumpConfig | None = None
+    meter: MeterConfig | None = None
 
 
 class _State:
@@ -63,22 +73,42 @@ class _State:
 state = _State()
 
 
-def _home_summary(solar: dict, heatpump: dict | None) -> dict:
+def _home_summary(solar: dict, heatpump: dict | None, meter: dict | None) -> dict:
     pv = solar["ac_power_w"]
     house = solar["load_w"]
     hp_w = heatpump["elec_w"] if heatpump else 0.0
     total = house + hp_w
-    return {
+    expected_export = max(0.0, pv - total)
+
+    summary = {
         "pv_w": pv,
         "house_load_w": round(house, 1),
         "heatpump_w": round(hp_w, 1),
         "total_load_w": round(total, 1),
-        "export_w": round(max(0.0, pv - total), 1),
+        "export_w": round(expected_export, 1),
         "self_consumption_w": round(min(pv, total), 1),
     }
+    if meter is not None:
+        summary["grid_import_w"] = meter["import_w"]
+        summary["grid_export_w"] = meter["export_w"]
+        # Cross-check the meter against our own estimate from the inverter + loads. A large
+        # divergence means the meter is lying (or miscalibrated) — a defender could act on
+        # this; the naive HEMS below does not.
+        diverge = abs(meter["export_w"] - expected_export)
+        tol = max(800.0, 0.4 * max(meter["export_w"], expected_export))
+        summary["meter_plausible"] = diverge <= tol
+    return summary
 
 
-async def _run_hems(links: dict[str, DeviceLink], solar: dict, heatpump: dict) -> None:
+def _surplus_w(solar: dict, meter: dict | None) -> float:
+    """What the HEMS believes the PV surplus is. It trusts the grid meter when present
+    (export = negative grid power), falling back to the inverter's own view otherwise."""
+    if meter is not None:
+        return meter["export_w"]
+    return solar["ac_power_w"] - solar["load_w"]
+
+
+async def _run_hems(links: dict[str, DeviceLink], heatpump: dict, surplus: float) -> None:
     """Drive the heat pump's SG Ready from PV surplus — unless something external
     (an attacker, or a manual blocked/ordered) has taken SG over, in which case back off."""
     if not config.HEMS_ENABLE:
@@ -87,30 +117,37 @@ async def _run_hems(links: dict[str, DeviceLink], solar: dict, heatpump: dict) -
     # Only manage the states HEMS owns; never stomp an externally-set blocked/ordered.
     if current not in (hp.SG_NORMAL, hp.SG_ENCOURAGED):
         return
-    surplus = solar["ac_power_w"] - solar["load_w"]
     desired = hp.SG_ENCOURAGED if surplus > config.HEMS_SURPLUS_W else hp.SG_NORMAL
     if desired != current:
         link = links["heatpump"]
         await link.write_raw("SG1", 0)
         await link.write_raw("SG2", 1 if desired == hp.SG_ENCOURAGED else 0)
-        log.info("HEMS: PV surplus %.0f W -> SG Ready %s", surplus, hp.SG_NAMES[desired])
+        log.info("HEMS: surplus %.0f W -> SG Ready %s", surplus, hp.SG_NAMES[desired])
 
 
 async def _poll_loop(links: dict[str, DeviceLink]) -> None:
     while True:
         try:
-            solar_store = await links["solar"].read_store()
-            solar = decode_solar(solar_store)
+            solar = decode_solar(await links["solar"].read_store())
+
+            meter = None
+            try:
+                meter = decode_meter(await links["meter"].read_store())
+            except Exception as exc:  # noqa: BLE001 - meter optional / may be down
+                log.warning("meter poll failed: %s", exc)
+
             heatpump = None
             try:
                 heatpump = decode_heatpump(await links["heatpump"].read_store())
-                await _run_hems(links, solar, heatpump)
+                await _run_hems(links, heatpump, _surplus_w(solar, meter))
             except Exception as exc:  # noqa: BLE001 - heat pump optional / may be down
                 log.warning("heat pump poll failed: %s", exc)
+
             state.telemetry = {
                 "solar": solar,
                 "heatpump": heatpump,
-                "home": _home_summary(solar, heatpump),
+                "meter": meter,
+                "home": _home_summary(solar, heatpump, meter),
             }
             state.error = None
         except Exception as exc:  # noqa: BLE001 - surface any link problem to the HMI
@@ -126,15 +163,18 @@ async def lifespan(app: FastAPI):
         "heatpump": DeviceLink(
             config.HEATPUMP_HOST, config.HEATPUMP_PORT, config.HEATPUMP_UNIT_ID, hp
         ),
+        "meter": DeviceLink(config.METER_HOST, config.METER_PORT, config.METER_UNIT_ID, meter_reg),
     }
     app.state.links = links
     task = asyncio.create_task(_poll_loop(links))
     log.info(
-        "gateway polling solar@%s:%d and heatpump@%s:%d",
+        "gateway polling solar@%s:%d, heatpump@%s:%d, meter@%s:%d",
         config.PLC_HOST,
         config.PLC_PORT,
         config.HEATPUMP_HOST,
         config.HEATPUMP_PORT,
+        config.METER_HOST,
+        config.METER_PORT,
     )
     try:
         yield
@@ -222,6 +262,14 @@ async def _apply_heatpump(link: DeviceLink, u: HeatPumpConfig) -> list[str]:
     return applied
 
 
+async def _apply_meter(link: DeviceLink, u: MeterConfig) -> list[str]:
+    applied: list[str] = []
+    if u.ct_ratio is not None:
+        await link.write_scaled("CT_Ratio", u.ct_ratio)
+        applied.append("ct_ratio")
+    return applied
+
+
 @app.post("/config")
 async def set_config(req: ConfigRequest) -> dict:
     links: dict[str, DeviceLink] = app.state.links
@@ -231,6 +279,8 @@ async def set_config(req: ConfigRequest) -> dict:
             applied["solar"] = await _apply_solar(links["solar"], req.solar)
         if req.heatpump is not None:
             applied["heatpump"] = await _apply_heatpump(links["heatpump"], req.heatpump)
+        if req.meter is not None:
+            applied["meter"] = await _apply_meter(links["meter"], req.meter)
     except OSError as exc:
         raise HTTPException(502, f"Modbus write failed: {exc}") from exc
     return {"applied": applied}

@@ -1,5 +1,7 @@
 "use strict";
 
+import { makeGauge } from "/static/gauge.js";
+
 // --- palette (mirror of the validated dark categorical slots) ----------------
 const css = getComputedStyle(document.documentElement);
 const C = {
@@ -138,6 +140,43 @@ function renderHeatpump(hp) {
   }
 }
 
+// --- grid meter + gauge ------------------------------------------------------
+const GRID_MAX = 10000;
+const gridGauge = makeGauge(el("grid-gauge"), {
+  min: -GRID_MAX,
+  max: GRID_MAX,
+  unit: "W",
+  zones: [
+    { from: -GRID_MAX, to: 0, color: C.export }, // exporting (good)
+    { from: 0, to: GRID_MAX, color: C.load }, // importing
+  ],
+});
+
+function renderMeter(m, home) {
+  if (!m) { el("meter-sub").textContent = "offline"; return; }
+  el("meter-sub").textContent = `${m.model} · SN ${m.serial}`;
+  const p = m.p_total_w;
+  const flow = p >= 0 ? "import" : "export";
+  el("m-power").textContent = `${Math.abs(p).toLocaleString()} W ${flow}`;
+  el("m-volt").textContent = `${m.voltage_v} V`;
+  el("m-freq").textContent = `${m.freq_hz} Hz`;
+  el("m-eimp").textContent = `${fmt(m.e_import_wh)} Wh`;
+  el("m-eexp").textContent = `${fmt(m.e_export_wh)} Wh`;
+  el("m-cal").textContent = `CT ×${m.ct_ratio.toFixed(3)} · offset ${fmt(m.offset_w)} W`;
+  gridGauge.update(p, `${Math.abs(p).toLocaleString()} W ${flow}`);
+
+  const warn = el("meter-warn");
+  const implausible = home && home.meter_plausible === false;
+  if (implausible || (m.risks && m.risks.length)) {
+    warn.hidden = false;
+    warn.textContent = implausible
+      ? "⚠ meter reading disagrees with the inverter — possible tampering; the energy manager is acting on it anyway"
+      : "⚠ " + m.risks.join(", ").replaceAll("_", " ").toLowerCase();
+  } else {
+    warn.hidden = true;
+  }
+}
+
 // --- config form -------------------------------------------------------------
 // Each field names the device it routes to and how it maps to/from telemetry.
 // A field refreshes from live telemetry only when the operator isn't editing it,
@@ -237,6 +276,7 @@ function connect() {
     renderHome(t.home);
     renderSolar(solar);
     renderHeatpump(hp);
+    renderMeter(t.meter, t.home);
     pushPoint(label, t.home, hp ? hp.elec_w : 0);
 
     el("device-sub").textContent =

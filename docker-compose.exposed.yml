@@ -16,6 +16,11 @@
 #   docker compose -f docker-compose.yml -f docker-compose.exposed.yml \
 #       run --rm attacker pwn-attacker --host heatpump --port 502 hp-dump
 #   ... freeze / scald / legionella / disable-protection / compressor-abuse / hp-restore
+#
+# And the energy meter (host port 5022 -> container 502) — spoof it to fool the HEMS:
+#   docker compose -f docker-compose.yml -f docker-compose.exposed.yml \
+#       run --rm attacker pwn-attacker --host meter --port 502 meter-spoof
+#   ... meter-dump / meter-overbill / meter-blackout / meter-restore
 
 services:
   plc:
@@ -28,6 +33,13 @@ services:
   heatpump:
     ports:
       - "5021:502"         # heat-pump Modbus reachable from the host
+    networks:
+      - field_net
+      - exposed_net        # ... and from the attacker's network
+
+  meter:
+    ports:
+      - "5022:502"         # energy-meter Modbus reachable from the host
     networks:
       - field_net
       - exposed_net        # ... and from the attacker's network

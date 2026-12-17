@@ -160,17 +160,39 @@
       </section>
     </div>
 
+    <!-- Grid meter -->
+    <div class="layout">
+      <section class="panel">
+        <h2>Grid meter <span class="hint" id="meter-sub">—</span></h2>
+        <div class="warn-banner" id="meter-warn" hidden></div>
+        <div class="stats">
+          <div class="stat"><div class="k">Grid power</div><div class="v" id="m-power">—</div></div>
+          <div class="stat"><div class="k">Voltage</div><div class="v" id="m-volt">—</div></div>
+          <div class="stat"><div class="k">Frequency</div><div class="v" id="m-freq">—</div></div>
+          <div class="stat"><div class="k">Imported today</div><div class="v" id="m-eimp">—</div></div>
+          <div class="stat"><div class="k">Exported today</div><div class="v" id="m-eexp">—</div></div>
+          <div class="stat"><div class="k">Calibration</div><div class="v" id="m-cal" style="font-size:15px">—</div></div>
+        </div>
+      </section>
+      <section class="panel">
+        <h2>Grid power <span class="hint">export ◁ · ▷ import</span></h2>
+        <div class="gauge-wrap"><svg id="grid-gauge"></svg></div>
+      </section>
+    </div>
+
     <section class="panel">
       <p class="note">
         This HMI speaks JSON to the ICS gateway, which translates to Modbus for each PLC.
         It cannot tell whether a setpoint change came from this panel, from the home-energy
         manager, or from an attacker on the wire — that is exactly the problem this lab
-        demonstrates. SG Ready is driven automatically by PV surplus; a manual override here
-        (and an attacker's write) sits on the same unauthenticated registers.
+        demonstrates. SG Ready is driven automatically by PV surplus read from the grid
+        meter; a manual override here (and an attacker's write) sits on the same
+        unauthenticated registers. The meter panel warns when its reading disagrees with the
+        inverter — a lie the gateway can see but the automation still acts on.
       </p>
     </section>
   </main>
 
-  <script src="/static/app.js"></script>
+  <script type="module" src="/static/app.js"></script>
 </body>
 </html>
