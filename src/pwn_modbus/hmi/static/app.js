@@ -108,20 +108,54 @@ function renderKpis(t) {
 // A field refreshes from live telemetry only when the operator isn't editing it,
 // so an attacker's Modbus write visibly appears in the panel too.
 const fields = {
-  "c-connected": { get: (t) => t.connected, set: (e, v) => (e.checked = v), kind: "check" },
-  "c-limit-ena": { get: (t) => t.power_limit_enabled, set: (e, v) => (e.checked = v), kind: "check" },
-  "c-limit-pct": { get: (t) => t.power_limit_pct, set: (e, v) => (e.value = v), kind: "range" },
-  "c-vmax": { get: (t) => t.trip_vmax_v, set: (e, v) => (e.value = v), kind: "num" },
-  "c-vmin": { get: (t) => t.trip_vmin_v, set: (e, v) => (e.value = v), kind: "num" },
-  "c-hzmax": { get: (t) => t.trip_hzmax_hz, set: (e, v) => (e.value = v), kind: "num" },
-  "c-wmax": { get: (t) => t.max_power_w, set: (e, v) => (e.value = v), kind: "num" },
+  "c-connected": { key: "connected", get: (t) => t.connected, set: (e, v) => (e.checked = v), read: (e) => e.checked },
+  "c-limit-ena": { key: "power_limit_enabled", get: (t) => t.power_limit_enabled, set: (e, v) => (e.checked = v), read: (e) => e.checked },
+  "c-limit-pct": { key: "power_limit_pct", get: (t) => t.power_limit_pct, set: (e, v) => (e.value = v), read: (e) => Number(e.value) },
+  "c-vmax": { key: "trip_vmax_v", get: (t) => t.trip_vmax_v, set: (e, v) => (e.value = v), read: (e) => Number(e.value) },
+  "c-vmin": { key: "trip_vmin_v", get: (t) => t.trip_vmin_v, set: (e, v) => (e.value = v), read: (e) => Number(e.value) },
+  "c-hzmax": { key: "trip_hzmax_hz", get: (t) => t.trip_hzmax_hz, set: (e, v) => (e.value = v), read: (e) => Number(e.value) },
+  "c-wmax": { key: "max_power_w", get: (t) => t.max_power_w, set: (e, v) => (e.value = v), read: (e) => Number(e.value) },
 };
 const dirty = new Set();
-for (const id of Object.keys(fields)) {
+
+function toast(msg, cls = "") {
+  const node = el("toast");
+  node.className = "toast " + cls;
+  node.textContent = msg;
+}
+
+async function sendConfig(payload, ids) {
+  toast("sending…");
+  try {
+    const r = await fetch("/config", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const body = await r.json();
+    if (r.ok) {
+      toast("sent to PLC ✓", "ok");
+      (ids || Object.keys(fields)).forEach((id) => dirty.delete(id));
+    } else {
+      toast("error: " + JSON.stringify(body), "err");
+    }
+  } catch (e) {
+    toast("request failed: " + e, "err");
+  }
+}
+
+for (const [id, f] of Object.entries(fields)) {
   const node = el(id);
+  // Live slider readout while dragging.
   node.addEventListener("input", () => {
     dirty.add(id);
     if (id === "c-limit-pct") el("c-limit-val").textContent = node.value;
+  });
+  // Push to the PLC the moment the control settles: a toggle flip, a slider
+  // release, or a number field committed with Enter/blur.
+  node.addEventListener("change", () => {
+    dirty.add(id);
+    sendConfig({ [f.key]: f.read(node) }, [id]);
   });
 }
 
@@ -134,29 +168,11 @@ function syncForm(t) {
   if (!dirty.has("c-limit-pct")) el("c-limit-val").textContent = Math.round(t.power_limit_pct);
 }
 
-el("apply").addEventListener("click", async () => {
-  const payload = {
-    connected: el("c-connected").checked,
-    power_limit_enabled: el("c-limit-ena").checked,
-    power_limit_pct: Number(el("c-limit-pct").value),
-    trip_vmax_v: Number(el("c-vmax").value),
-    trip_vmin_v: Number(el("c-vmin").value),
-    trip_hzmax_hz: Number(el("c-hzmax").value),
-    max_power_w: Number(el("c-wmax").value),
-  };
-  const toast = el("toast");
-  toast.className = "toast"; toast.textContent = "applying…";
-  try {
-    const r = await fetch("/config", {
-      method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-    const body = await r.json();
-    if (r.ok) { toast.className = "toast ok"; toast.textContent = "applied ✓"; dirty.clear(); }
-    else { toast.className = "toast err"; toast.textContent = "error: " + JSON.stringify(body); }
-  } catch (e) {
-    toast.className = "toast err"; toast.textContent = "request failed: " + e;
-  }
+// "Resend all" pushes every control at once (controls already send on change).
+el("apply").addEventListener("click", () => {
+  const payload = {};
+  for (const [id, f] of Object.entries(fields)) payload[f.key] = f.read(el(id));
+  sendConfig(payload);
 });
 
 // --- websocket ---------------------------------------------------------------
