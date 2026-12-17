@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SunnyFab Energy — Plant HMI</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>SunnyFab Energy — Plant HMI</h1>
+      <div class="sub" id="device-sub">connecting…</div>
+    </div>
+    <div class="spacer"></div>
+    <div class="link-state"><span class="dot" id="link-dot"></span><span id="link-text">link…</span></div>
+  </header>
+
+  <main>
+    <!-- KPI tiles -->
+    <section class="tiles">
+      <div class="tile accent-pv">
+        <div class="label">Incoming power (PV)</div>
+        <div class="value" id="kpi-pv">—<span class="unit">W</span></div>
+      </div>
+      <div class="tile accent-load">
+        <div class="label">Power used</div>
+        <div class="value" id="kpi-load">—<span class="unit">W</span></div>
+      </div>
+      <div class="tile accent-export">
+        <div class="label">Power saved (export)</div>
+        <div class="value" id="kpi-export">—<span class="unit">W</span></div>
+      </div>
+      <div class="tile">
+        <div class="label">Energy today</div>
+        <div class="value" id="kpi-energy">—<span class="unit">Wh</span></div>
+      </div>
+      <div class="tile">
+        <div class="label">Grid / Temp</div>
+        <div class="value" id="kpi-misc" style="font-size:18px">—</div>
+      </div>
+      <div class="tile">
+        <div class="label">Inverter state</div>
+        <div class="badge" id="kpi-state"><span class="bdot"></span><span id="kpi-state-text">—</span></div>
+      </div>
+    </section>
+
+    <div class="layout">
+      <!-- Live chart -->
+      <section class="panel">
+        <h2>Power flow <span class="hint">live, rolling 2-minute window</span></h2>
+        <div class="chart-wrap"><canvas id="chart"></canvas></div>
+      </section>
+
+      <!-- Control / config -->
+      <section class="panel">
+        <h2>Inverter control</h2>
+
+        <div class="field">
+          <div class="row between">
+            <label style="margin:0">Inverter connected</label>
+            <span class="switch"><input type="checkbox" id="c-connected"><span class="slider"></span></span>
+          </div>
+        </div>
+
+        <div class="field">
+          <div class="row between">
+            <label style="margin:0">Power limit active</label>
+            <span class="switch"><input type="checkbox" id="c-limit-ena"><span class="slider"></span></span>
+          </div>
+          <div class="row" style="margin-top:10px">
+            <input type="range" id="c-limit-pct" min="0" max="100" value="100">
+            <span class="readout"><span id="c-limit-val">100</span>%</span>
+          </div>
+        </div>
+
+        <div class="subhead">Critical protection setpoints</div>
+        <div class="grid2">
+          <div class="field" style="margin:0">
+            <label>Over-voltage trip (V)</label>
+            <input type="number" id="c-vmax" step="1">
+          </div>
+          <div class="field" style="margin:0">
+            <label>Under-voltage trip (V)</label>
+            <input type="number" id="c-vmin" step="1">
+          </div>
+          <div class="field" style="margin:0">
+            <label>Over-frequency trip (Hz)</label>
+            <input type="number" id="c-hzmax" step="0.1">
+          </div>
+          <div class="field" style="margin:0">
+            <label>Max power (W)</label>
+            <input type="number" id="c-wmax" step="100">
+          </div>
+        </div>
+
+        <button class="apply" id="apply" style="margin-top:16px">Apply changes</button>
+        <div class="toast" id="toast"></div>
+      </section>
+    </div>
+
+    <section class="panel">
+      <p class="note" id="footnote">
+        This HMI speaks JSON to the ICS gateway, which translates to Modbus for the PLC.
+        It has no idea whether a setpoint change came from this panel or from an attacker
+        on the wire — that is exactly the problem this lab demonstrates.
+      </p>
+    </section>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

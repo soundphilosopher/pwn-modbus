@@ -1,0 +1,21 @@
+# EXPOSED overlay — the dangerous misconfiguration this lab is about.
+#
+# Apply it on top of the base file:
+#   docker compose -f docker-compose.yml -f docker-compose.exposed.yml up --build
+#
+# It does two things that, together, model "we put the PLC's Modbus on the internet":
+#   1. attaches the PLC to exposed_net, so the attacker container can now reach it, and
+#   2. publishes port 502 to your host, so anything that can reach your machine can too.
+#
+# Now the attacks land — and you can watch the HMI react live:
+#   docker compose -f docker-compose.yml -f docker-compose.exposed.yml \
+#       run --rm attacker pwn-attacker --host plc --port 502 recon
+#   ... killswitch / cap --pct 10 / overvolt / restore
+
+services:
+  plc:
+    ports:
+      - "502:502"          # Modbus now reachable from the host
+    networks:
+      - field_net
+      - exposed_net        # ... and from the attacker's network

@@ -1,0 +1,40 @@
+[project]
+name = "pwn-modbus"
+version = "0.1.0"
+description = "An educational Modbus/ICS insecurity lab: a simulated SunSpec solar-inverter PLC, an ICS gateway, a web HMI, and an attacker — to demonstrate why exposing Modbus to the internet is dangerous."
+authors = [
+    { name = "Carsten Vuellings", email = "soundfabrick@gmail.com" }
+]
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "pymodbus>=3.8,<3.9",
+    "fastapi>=0.110",
+    "uvicorn[standard]>=0.29",
+    "httpx>=0.27",
+    "pydantic>=2.6",
+    "pwntools>=4.11",
+]
+
+[project.scripts]
+pwn-plc = "pwn_modbus.plc.__main__:main"
+pwn-gateway = "pwn_modbus.gateway.__main__:main"
+pwn-hmi = "pwn_modbus.hmi.__main__:main"
+pwn-attacker = "pwn_modbus.attacker.__main__:main"
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0",
+    "ruff>=0.4",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+src = ["src"]
+
+[build-system]
+requires = ["uv_build>=0.13.16,<0.14.0"]
+build-backend = "uv_build"
