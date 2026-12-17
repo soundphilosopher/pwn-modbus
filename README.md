@@ -15,6 +15,11 @@ react in real time**.
 > against **this lab's own PLC**. Pointing them at any device you do not own and have
 > explicit permission to test is illegal. Don't.
 
+![The pwn-modbus HMI: live power-flow graphs for incoming PV, power used and power saved, alongside the inverter control panel](docs/hmi.png)
+
+*The operator HMI — live generation, load and export, with controls that write
+straight through to the PLC over Modbus.*
+
 ---
 
 ## What's inside
@@ -75,6 +80,13 @@ register map implements:
 
 A real SunSpec scanner would fingerprint this device exactly the way the `recon`
 attack does.
+
+---
+
+## Requirements
+
+- **Docker + Docker Compose** for the recommended quickstart.
+- For the local (no-Docker) path: **Python ≥ 3.11** and [uv](https://docs.astral.sh/uv/).
 
 ---
 
@@ -210,5 +222,5 @@ src/pwn_modbus/
 
 ## License
 
-Provided for education and authorized security testing only. See the ethics note at the
-top.
+[MIT](LICENSE) — provided for education and authorized security testing only. See the
+ethics note at the top.
