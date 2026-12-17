@@ -1,27 +1,32 @@
-"""Gateway-side Modbus client: poll the PLC and decode SunSpec into clean units.
+"""Gateway-side Modbus client: poll a device and decode its registers into clean units.
 
-This is the "ICS" translation layer. The HMI never speaks Modbus; it speaks JSON to
-the gateway, and the gateway speaks SunSpec/Modbus to the PLC. Decoding reuses the
-exact same register map and codec the PLC uses, so scale factors etc. stay consistent.
+This is the "ICS" translation layer. The HMI never speaks Modbus; it speaks JSON to the
+gateway, and the gateway speaks Modbus to each PLC. Decoding reuses the exact same
+register maps and codec the PLCs use, so scale factors etc. stay consistent.
+
+``DeviceLink`` is generic over a register module, so the same code drives both the solar
+inverter and the heat pump.
 """
 
 from __future__ import annotations
 
 import logging
+from types import ModuleType
 
 from pymodbus.client import AsyncModbusTcpClient
 
+from ..heatpump import registers as hp
 from ..sunspec import registers as reg
-from ..sunspec.store import SunSpecStore
+from ..sunspec.store import RegisterStore
 
 log = logging.getLogger("pwn_modbus.gateway")
 
 _MAX_PER_READ = 100  # Modbus caps a single read at 125 registers; stay well under.
 
 
-class PLCLink:
-    def __init__(self, host: str, port: int, unit: int) -> None:
-        self.host, self.port, self.unit = host, port, unit
+class DeviceLink:
+    def __init__(self, host: str, port: int, unit: int, regmod: ModuleType) -> None:
+        self.host, self.port, self.unit, self.reg = host, port, unit, regmod
         self._client: AsyncModbusTcpClient | None = None
 
     async def _ensure(self) -> AsyncModbusTcpClient:
@@ -30,13 +35,13 @@ class PLCLink:
             await self._client.connect()
         return self._client
 
-    async def read_store(self) -> SunSpecStore:
+    async def read_store(self) -> RegisterStore:
         """Read the whole register map into a fresh store for decoding."""
         client = await self._ensure()
-        store = SunSpecStore()
+        store = RegisterStore(self.reg)
         addr = 0
-        while addr < reg.TOTAL_REGS:
-            count = min(_MAX_PER_READ, reg.TOTAL_REGS - addr)
+        while addr < self.reg.TOTAL_REGS:
+            count = min(_MAX_PER_READ, self.reg.TOTAL_REGS - addr)
             rr = await client.read_holding_registers(addr, count=count, slave=self.unit)
             if rr.isError():
                 raise OSError(f"Modbus read error at {addr}: {rr}")
@@ -48,13 +53,12 @@ class PLCLink:
         """Write an engineering value to a point, encoding via its scale factor."""
         store = await self.read_store()  # need current scale factors to encode
         store.set_scaled(name, value)
-        p = reg.POINTS[name]
-        raw = store.read(p.offset, p.width)
-        await self._write_raw(p.offset, raw)
+        p = self.reg.POINTS[name]
+        await self._write_raw(p.offset, store.read(p.offset, p.width))
 
     async def write_raw(self, name: str, value: int) -> None:
-        p = reg.POINTS[name]
-        tmp = SunSpecStore()
+        p = self.reg.POINTS[name]
+        tmp = RegisterStore(self.reg)
         tmp.set_point(name, value)
         await self._write_raw(p.offset, tmp.read(p.offset, p.width))
 
@@ -72,18 +76,16 @@ class PLCLink:
             self._client.close()
 
 
-def decode_telemetry(store: SunSpecStore) -> dict:
-    """Project the SunSpec store into the HMI's flat telemetry view."""
-    ac = store.get_scaled("I_W")
-    pv = store.get_scaled("I_DCW")
+def decode_solar(store: RegisterStore) -> dict:
+    """Project the SunSpec solar store into the HMI's flat telemetry view."""
     state = store.get_point("I_St")
     return {
         "manufacturer": store.get_string("C_Mn"),
         "model": store.get_string("C_Md"),
         "serial": store.get_string("C_SN"),
         "firmware": store.get_string("C_Vr"),
-        "ac_power_w": round(ac, 1),
-        "pv_dc_w": round(pv, 1),
+        "ac_power_w": round(store.get_scaled("I_W"), 1),
+        "pv_dc_w": round(store.get_scaled("I_DCW"), 1),
         "load_w": round(store.get_scaled("Me_W"), 1),
         "exported_w": round(store.get_scaled("Me_Exported"), 1),
         "voltage_v": round(store.get_scaled("I_PhVphA"), 1),
@@ -99,4 +101,46 @@ def decode_telemetry(store: SunSpecStore) -> dict:
         "trip_vmin_v": round(store.get_scaled("Set_VMin"), 1),
         "trip_hzmax_hz": round(store.get_scaled("Set_HzMax"), 2),
         "max_power_w": round(store.get_scaled("Set_WMax"), 0),
+    }
+
+
+# Kept for backwards compatibility with earlier imports/tests.
+decode_telemetry = decode_solar
+
+
+def decode_heatpump(store: RegisterStore) -> dict:
+    """Project the heat-pump store into the HMI's flat telemetry view."""
+    evt = store.get_point("Evt")
+    comp = store.get_point("CompState")
+    mode = store.get_point("OpModeActual")
+    sg = store.get_point("SGState")
+    risks = [name for bit, name in hp.EVT_NAMES.items() if evt & bit]
+    return {
+        "manufacturer": store.get_string("Mn"),
+        "model": store.get_string("Md"),
+        "serial": store.get_string("SN"),
+        "firmware": store.get_string("Vr"),
+        "outdoor_c": round(store.get_scaled("T_outdoor"), 1),
+        "flow_c": round(store.get_scaled("T_flow"), 1),
+        "return_c": round(store.get_scaled("T_return"), 1),
+        "dhw_c": round(store.get_scaled("T_dhw"), 1),
+        "room_c": round(store.get_scaled("T_room"), 1),
+        "elec_w": round(store.get_scaled("P_elec"), 0),
+        "thermal_w": round(store.get_scaled("P_therm"), 0),
+        "cop": round(store.get_scaled("COP"), 2),
+        "compressor": comp,
+        "compressor_name": hp.CS_NAMES.get(comp, f"? ({comp})"),
+        "compressor_speed": store.get_point("CompSpeed"),
+        "mode": mode,
+        "mode_name": hp.OM_NAMES.get(mode, f"? ({mode})"),
+        "sg_state": sg,
+        "sg_state_name": hp.SG_NAMES.get(sg, f"? ({sg})"),
+        "on": store.get_point("OnOff") == 1,
+        "target_room_c": round(store.get_scaled("Set_Room"), 1),
+        "target_flow_c": round(store.get_scaled("Set_Flow"), 1),
+        "dhw_setpoint_c": round(store.get_scaled("Set_DHW"), 1),
+        "frost_enabled": store.get_point("Frost_Ena") == 1,
+        "legionella_enabled": store.get_point("Legion_Ena") == 1,
+        "min_cycle_s": store.get_point("MinCycle_s"),
+        "risks": risks,
     }

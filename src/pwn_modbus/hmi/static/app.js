@@ -6,6 +6,7 @@ const C = {
   pv: css.getPropertyValue("--series-pv").trim(),
   load: css.getPropertyValue("--series-load").trim(),
   export: css.getPropertyValue("--series-export").trim(),
+  hp: css.getPropertyValue("--series-hp").trim(),
   ink2: css.getPropertyValue("--ink-2").trim(),
   grid: css.getPropertyValue("--grid").trim(),
   baseline: css.getPropertyValue("--baseline").trim(),
@@ -27,10 +28,11 @@ function fill(ctx, hex) {
 const canvas = document.getElementById("chart");
 const ctx2d = canvas.getContext("2d");
 
-function series(label, color) {
+function series(label, color, filled) {
   return {
-    label, data: [], borderColor: color, backgroundColor: fill(ctx2d, color),
-    borderWidth: 2, pointRadius: 0, pointHoverRadius: 4, tension: 0.25, fill: true,
+    label, data: [], borderColor: color,
+    backgroundColor: filled ? fill(ctx2d, color) : "transparent",
+    borderWidth: 2, pointRadius: 0, pointHoverRadius: 4, tension: 0.25, fill: !!filled,
   };
 }
 
@@ -39,9 +41,10 @@ const chart = new Chart(canvas, {
   data: {
     labels: [],
     datasets: [
-      series("Incoming (PV)", C.pv),
-      series("Used (load)", C.load),
-      series("Saved (export)", C.export),
+      series("Solar generation", C.pv, true),
+      series("Total load", C.load, true),
+      series("Exported", C.export, false),
+      series("Heat pump", C.hp, false),
     ],
   },
   options: {
@@ -49,15 +52,12 @@ const chart = new Chart(canvas, {
     interaction: { mode: "index", intersect: false },
     plugins: {
       legend: { position: "top", labels: { boxWidth: 12, boxHeight: 12, usePointStyle: true, padding: 16 } },
-      tooltip: {
-        callbacks: { label: (i) => ` ${i.dataset.label}: ${Math.round(i.parsed.y)} W` },
-      },
+      tooltip: { callbacks: { label: (i) => ` ${i.dataset.label}: ${Math.round(i.parsed.y)} W` } },
     },
     scales: {
       x: { grid: { color: C.grid }, ticks: { maxTicksLimit: 8, color: C.ink2 } },
       y: {
-        beginAtZero: true, grid: { color: C.grid },
-        border: { color: C.baseline },
+        beginAtZero: true, grid: { color: C.grid }, border: { color: C.baseline },
         ticks: { color: C.ink2, callback: (v) => v + " W" },
         title: { display: true, text: "Power (W)", color: C.ink2 },
       },
@@ -65,12 +65,13 @@ const chart = new Chart(canvas, {
   },
 });
 
-function pushPoint(t) {
+function pushPoint(label, home, hpW) {
   const d = chart.data;
-  d.labels.push(t.label);
-  d.datasets[0].data.push(t.ac_power_w);
-  d.datasets[1].data.push(t.load_w);
-  d.datasets[2].data.push(t.exported_w);
+  d.labels.push(label);
+  d.datasets[0].data.push(home.pv_w);
+  d.datasets[1].data.push(home.total_load_w);
+  d.datasets[2].data.push(home.export_w);
+  d.datasets[3].data.push(hpW);
   if (d.labels.length > MAX_POINTS) {
     d.labels.shift();
     d.datasets.forEach((s) => s.data.shift());
@@ -78,43 +79,89 @@ function pushPoint(t) {
   chart.update();
 }
 
-// --- KPIs --------------------------------------------------------------------
+// --- render helpers ----------------------------------------------------------
 const el = (id) => document.getElementById(id);
 const fmt = (n) => (n == null ? "—" : Math.round(n).toLocaleString());
+function unit(id, value, u) { el(id).innerHTML = `${value}<span class="unit">${u}</span>`; }
 
-const STATE_CLASS = {
+const SOLAR_STATE_CLASS = {
   "MPPT (producing)": "good", "THROTTLED": "warn", "STARTING": "warn",
   "SLEEPING": "warn", "STANDBY": "warn", "SHUTTING_DOWN": "warn",
   "OFF": "crit", "FAULT": "crit",
 };
+const COMP_CLASS = { "OFF": "", "HEATING": "good", "HOT WATER": "good", "DEFROST": "warn", "COOLING": "good" };
+const SG_CLASS = { "normal": "", "encouraged": "good", "ordered": "warn", "blocked": "crit" };
 
-function unit(id, value, u) { el(id).innerHTML = `${value}<span class="unit">${u}</span>`; }
+function renderHome(h) {
+  unit("kpi-pv", fmt(h.pv_w), "W");
+  unit("kpi-house", fmt(h.house_load_w), "W");
+  unit("kpi-hp", fmt(h.heatpump_w), "W");
+  unit("kpi-total", fmt(h.total_load_w), "W");
+  unit("kpi-export", fmt(h.export_w), "W");
+  unit("kpi-self", fmt(h.self_consumption_w), "W");
+}
 
-function renderKpis(t) {
-  unit("kpi-pv", fmt(t.ac_power_w), "W");
-  unit("kpi-load", fmt(t.load_w), "W");
-  unit("kpi-export", fmt(t.exported_w), "W");
-  unit("kpi-energy", fmt(t.energy_wh), "Wh");
-  el("kpi-misc").textContent = `${t.voltage_v} V · ${t.freq_hz} Hz · ${t.temp_c} °C`;
-
+function renderSolar(s) {
   const badge = el("kpi-state");
-  badge.className = "badge " + (STATE_CLASS[t.state_name] || "");
-  el("kpi-state-text").textContent = t.state_name;
+  badge.className = "badge " + (SOLAR_STATE_CLASS[s.state_name] || "");
+  el("kpi-state-text").textContent = s.state_name;
+  el("s-grid").textContent = `${s.voltage_v} V · ${s.freq_hz} Hz`;
+  el("s-energy").textContent = `${fmt(s.energy_wh)} Wh`;
+  el("s-temp").textContent = `${s.temp_c} °C`;
+  el("solar-sub").textContent = `${s.manufacturer} ${s.model} · SN ${s.serial}`;
+}
 
-  el("device-sub").textContent = `${t.manufacturer} ${t.model} · SN ${t.serial} · fw ${t.firmware}`;
+function renderHeatpump(hp) {
+  if (!hp) { el("hp-sub").textContent = "offline"; return; }
+  el("hp-sub").textContent = `${hp.model} · ${hp.mode_name}`;
+  el("h-room").textContent = `${hp.room_c} °C`;
+  el("h-flow").textContent = `${hp.flow_c} / ${hp.return_c} °C`;
+  el("h-dhw").textContent = `${hp.dhw_c} °C`;
+  el("h-outdoor").textContent = `${hp.outdoor_c} °C`;
+  el("h-elec").textContent = `${fmt(hp.elec_w)} W`;
+  el("h-cop").textContent = hp.cop.toFixed(2);
+
+  const comp = el("h-comp");
+  comp.className = "badge " + (COMP_CLASS[hp.compressor_name] || "");
+  el("h-comp-text").textContent = hp.compressor_name;
+
+  const sg = el("h-sg");
+  sg.className = "badge " + (SG_CLASS[hp.sg_state_name] || "");
+  el("h-sg-text").textContent = hp.sg_state_name;
+
+  const risk = el("h-risk");
+  if (hp.risks && hp.risks.length) {
+    risk.hidden = false;
+    risk.textContent = "⚠ " + hp.risks.join(", ").replaceAll("_", " ").toLowerCase();
+  } else {
+    risk.hidden = true;
+  }
 }
 
 // --- config form -------------------------------------------------------------
+// Each field names the device it routes to and how it maps to/from telemetry.
 // A field refreshes from live telemetry only when the operator isn't editing it,
-// so an attacker's Modbus write visibly appears in the panel too.
+// so an attacker's Modbus write (or the energy manager's) visibly appears here too.
+const CB = { set: (e, v) => (e.checked = v), read: (e) => e.checked };
+const NUM = { set: (e, v) => (e.value = v), read: (e) => Number(e.value) };
+
 const fields = {
-  "c-connected": { key: "connected", get: (t) => t.connected, set: (e, v) => (e.checked = v), read: (e) => e.checked },
-  "c-limit-ena": { key: "power_limit_enabled", get: (t) => t.power_limit_enabled, set: (e, v) => (e.checked = v), read: (e) => e.checked },
-  "c-limit-pct": { key: "power_limit_pct", get: (t) => t.power_limit_pct, set: (e, v) => (e.value = v), read: (e) => Number(e.value) },
-  "c-vmax": { key: "trip_vmax_v", get: (t) => t.trip_vmax_v, set: (e, v) => (e.value = v), read: (e) => Number(e.value) },
-  "c-vmin": { key: "trip_vmin_v", get: (t) => t.trip_vmin_v, set: (e, v) => (e.value = v), read: (e) => Number(e.value) },
-  "c-hzmax": { key: "trip_hzmax_hz", get: (t) => t.trip_hzmax_hz, set: (e, v) => (e.value = v), read: (e) => Number(e.value) },
-  "c-wmax": { key: "max_power_w", get: (t) => t.max_power_w, set: (e, v) => (e.value = v), read: (e) => Number(e.value) },
+  // Solar inverter
+  "c-connected": { dev: "solar", key: "connected", get: (s) => s.connected, ...CB },
+  "c-limit-ena": { dev: "solar", key: "power_limit_enabled", get: (s) => s.power_limit_enabled, ...CB },
+  "c-limit-pct": { dev: "solar", key: "power_limit_pct", get: (s) => s.power_limit_pct, ...NUM },
+  "c-vmax": { dev: "solar", key: "trip_vmax_v", get: (s) => s.trip_vmax_v, ...NUM },
+  "c-vmin": { dev: "solar", key: "trip_vmin_v", get: (s) => s.trip_vmin_v, ...NUM },
+  "c-hzmax": { dev: "solar", key: "trip_hzmax_hz", get: (s) => s.trip_hzmax_hz, ...NUM },
+  "c-wmax": { dev: "solar", key: "max_power_w", get: (s) => s.max_power_w, ...NUM },
+  // Heat pump
+  "h-on": { dev: "heatpump", key: "on", get: (h) => h.on, ...CB },
+  "h-mode": { dev: "heatpump", key: "mode", get: (h) => h.mode, set: (e, v) => (e.value = String(v)), read: (e) => Number(e.value) },
+  "h-room-set": { dev: "heatpump", key: "target_room_c", get: (h) => h.target_room_c, ...NUM },
+  "h-flow-set": { dev: "heatpump", key: "target_flow_c", get: (h) => h.target_flow_c, ...NUM },
+  "h-dhw-set": { dev: "heatpump", key: "dhw_setpoint_c", get: (h) => h.dhw_setpoint_c, ...NUM },
+  "h-frost": { dev: "heatpump", key: "frost_enabled", get: (h) => h.frost_enabled, ...CB },
+  "h-legion": { dev: "heatpump", key: "legionella_enabled", get: (h) => h.legionella_enabled, ...CB },
 };
 const dirty = new Set();
 
@@ -124,7 +171,7 @@ function toast(msg, cls = "") {
   node.textContent = msg;
 }
 
-async function sendConfig(payload, ids) {
+async function sendConfig(payload) {
   toast("sending…");
   try {
     const r = await fetch("/config", {
@@ -133,12 +180,7 @@ async function sendConfig(payload, ids) {
       body: JSON.stringify(payload),
     });
     const body = await r.json();
-    if (r.ok) {
-      toast("sent to PLC ✓", "ok");
-      (ids || Object.keys(fields)).forEach((id) => dirty.delete(id));
-    } else {
-      toast("error: " + JSON.stringify(body), "err");
-    }
+    toast(r.ok ? "sent to PLC ✓" : "error: " + JSON.stringify(body), r.ok ? "ok" : "err");
   } catch (e) {
     toast("request failed: " + e, "err");
   }
@@ -146,34 +188,34 @@ async function sendConfig(payload, ids) {
 
 for (const [id, f] of Object.entries(fields)) {
   const node = el(id);
-  // Live slider readout while dragging.
   node.addEventListener("input", () => {
     dirty.add(id);
     if (id === "c-limit-pct") el("c-limit-val").textContent = node.value;
   });
-  // Push to the PLC the moment the control settles: a toggle flip, a slider
-  // release, or a number field committed with Enter/blur.
   node.addEventListener("change", () => {
     dirty.add(id);
-    sendConfig({ [f.key]: f.read(node) }, [id]);
+    sendConfig({ [f.dev]: { [f.key]: f.read(node) } });
+    dirty.delete(id);
   });
 }
 
-function syncForm(t) {
+// SG Ready override is two binary inputs sent together.
+el("h-sg-set").addEventListener("change", (e) => {
+  const [sg1, sg2] = e.target.value.split(",").map(Number);
+  sendConfig({ heatpump: { sg1: !!sg1, sg2: !!sg2 } });
+});
+
+function syncForm(solar, hp) {
   for (const [id, f] of Object.entries(fields)) {
     const node = el(id);
     if (dirty.has(id) || document.activeElement === node) continue;
-    f.set(node, f.get(t));
+    const src = f.dev === "solar" ? solar : hp;
+    if (!src) continue;
+    const v = f.get(src);
+    if (v !== undefined && v !== null) f.set(node, v);
   }
-  if (!dirty.has("c-limit-pct")) el("c-limit-val").textContent = Math.round(t.power_limit_pct);
+  if (solar && !dirty.has("c-limit-pct")) el("c-limit-val").textContent = Math.round(solar.power_limit_pct);
 }
-
-// "Resend all" pushes every control at once (controls already send on change).
-el("apply").addEventListener("click", () => {
-  const payload = {};
-  for (const [id, f] of Object.entries(fields)) payload[f.key] = f.read(el(id));
-  sendConfig(payload);
-});
 
 // --- websocket ---------------------------------------------------------------
 let formInit = false;
@@ -189,11 +231,19 @@ function connect() {
     const t = JSON.parse(ev.data);
     if (t.error) { setLink(false, "gateway error"); return; }
     setLink(true, "live");
-    t.label = new Date().toLocaleTimeString();
-    renderKpis(t);
-    pushPoint(t);
-    if (!formInit) { for (const [id, f] of Object.entries(fields)) f.set(el(id), f.get(t)); el("c-limit-val").textContent = Math.round(t.power_limit_pct); formInit = true; }
-    else syncForm(t);
+    const label = new Date().toLocaleTimeString();
+    const solar = t.solar, hp = t.heatpump;
+
+    renderHome(t.home);
+    renderSolar(solar);
+    renderHeatpump(hp);
+    pushPoint(label, t.home, hp ? hp.elec_w : 0);
+
+    el("device-sub").textContent =
+      `${solar.manufacturer} inverter + ${hp ? hp.model : "heat pump"} · via ICS gateway`;
+
+    if (!formInit) { syncForm(solar, hp); el("c-limit-val").textContent = Math.round(solar.power_limit_pct); formInit = true; }
+    else syncForm(solar, hp);
   };
   sock.onclose = () => { setLink(false, "reconnecting…"); setTimeout(connect, 1500); };
   sock.onerror = () => sock.close();

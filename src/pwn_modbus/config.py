@@ -49,8 +49,26 @@ SIM_PV_PEAK_W = _float("SIM_PV_PEAK_W", 10000.0)  # nameplate peak DC power
 # which is the whole point of the demo. Set SAFETY_CLAMP=1 to show the "safe" variant.
 SAFETY_CLAMP = _bool("SAFETY_CLAMP", False)
 
+# --- Heat pump (a second simulated PLC: Modbus/TCP server) -----------------------
+HEATPUMP_BIND = _str("HEATPUMP_BIND", "0.0.0.0")
+HEATPUMP_PORT = _int("HEATPUMP_PORT", 5021)  # 502 in its container; 5021 locally
+HEATPUMP_UNIT_ID = _int("HEATPUMP_UNIT_ID", 1)
+
+# Thermal simulation.
+SIM_OUTDOOR_MEAN_C = _float("SIM_OUTDOOR_MEAN_C", 2.0)  # winter: heating demand exists
+SIM_OUTDOOR_SWING_C = _float("SIM_OUTDOOR_SWING_C", 5.0)  # day/night amplitude
+HP_THERMAL_MAX_W = _float("HP_THERMAL_MAX_W", 9000.0)  # peak thermal output
+DHW_SAFE_MIN_C = _float("DHW_SAFE_MIN_C", 55.0)  # below -> Legionella risk
+DHW_SAFE_MAX_C = _float("DHW_SAFE_MAX_C", 60.0)  # above -> scald risk
+
 # --- Gateway (ICS: Modbus client -> clean REST/JSON) -----------------------------
 PLC_HOST = _str("PLC_HOST", "127.0.0.1")
+HEATPUMP_HOST = _str("HEATPUMP_HOST", "127.0.0.1")
+
+# Home energy manager: when PV surplus exceeds the threshold, nudge the heat pump
+# into SG Ready "encouraged" so it soaks the surplus into the hot-water tank.
+HEMS_ENABLE = _bool("HEMS_ENABLE", True)
+HEMS_SURPLUS_W = _float("HEMS_SURPLUS_W", 2000.0)
 GATEWAY_BIND = _str("GATEWAY_BIND", "0.0.0.0")
 GATEWAY_PORT = _int("GATEWAY_PORT", 8001)
 GATEWAY_POLL_S = _float("GATEWAY_POLL_S", 1.0)

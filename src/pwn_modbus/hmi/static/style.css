@@ -14,6 +14,7 @@
   --series-pv: #338ced;      /* slot 1 blue  — incoming PV */
   --series-load: #e76624;    /* slot 2 orange — power used */
   --series-export: #00a888;  /* slot 3 aqua  — power saved */
+  --series-hp: #d28e05;      /* slot 4 yellow — heat pump load */
 
   --good: #0aac23;
   --warning: #fbb315;
@@ -78,6 +79,18 @@ main {
 .tile.accent-pv .value { color: var(--series-pv); }
 .tile.accent-load .value { color: var(--series-load); }
 .tile.accent-export .value { color: var(--series-export); }
+.tile.accent-hp .value { color: var(--series-hp); }
+
+/* Compact per-device stat grid inside a panel */
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 14px; }
+.stat .k { color: var(--ink-2); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
+.stat .v { font-size: 20px; font-weight: 600; margin-top: 5px; }
+.stat .badge { margin-top: 5px; font-size: 14px; }
+
+.risk {
+  margin-top: 14px; padding: 10px 12px; border-radius: 8px; font-size: 13px; font-weight: 600;
+  color: var(--critical); background: rgba(220, 60, 61, 0.12); border: 1px solid rgba(220, 60, 61, 0.35);
+}
 
 .badge {
   display: inline-flex; align-items: center; gap: 7px;
@@ -114,6 +127,10 @@ input[type="number"] {
   border: 1px solid var(--border); border-radius: 7px; padding: 8px 10px; font-size: 14px;
 }
 input[type="range"] { width: 100%; accent-color: var(--series-pv); }
+select {
+  width: 100%; background: var(--page); color: var(--ink);
+  border: 1px solid var(--border); border-radius: 7px; padding: 8px 10px; font-size: 14px;
+}
 .readout { font-variant-numeric: tabular-nums; color: var(--ink); min-width: 48px; text-align: right; }
 
 /* Toggle switch */

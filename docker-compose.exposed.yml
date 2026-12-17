@@ -11,11 +11,23 @@
 #   docker compose -f docker-compose.yml -f docker-compose.exposed.yml \
 #       run --rm attacker pwn-attacker --host plc --port 502 recon
 #   ... killswitch / cap --pct 10 / overvolt / restore
+#
+# The heat pump is exposed the same way (host port 5021 -> container 502):
+#   docker compose -f docker-compose.yml -f docker-compose.exposed.yml \
+#       run --rm attacker pwn-attacker --host heatpump --port 502 hp-dump
+#   ... freeze / scald / legionella / disable-protection / compressor-abuse / hp-restore
 
 services:
   plc:
     ports:
       - "502:502"          # Modbus now reachable from the host
+    networks:
+      - field_net
+      - exposed_net        # ... and from the attacker's network
+
+  heatpump:
+    ports:
+      - "5021:502"         # heat-pump Modbus reachable from the host
     networks:
       - field_net
       - exposed_net        # ... and from the attacker's network

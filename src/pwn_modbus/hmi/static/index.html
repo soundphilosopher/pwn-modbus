@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>SunnyFab Energy — Plant HMI</title>
+  <title>SunnyFab Home — Smart Home HMI</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="/static/style.css">
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
@@ -11,7 +11,7 @@
 <body>
   <header>
     <div>
-      <h1>SunnyFab Energy — Plant HMI</h1>
+      <h1>SunnyFab Home — Smart Home HMI</h1>
       <div class="sub" id="device-sub">connecting…</div>
     </div>
     <div class="spacer"></div>
@@ -19,52 +19,61 @@
   </header>
 
   <main>
-    <!-- KPI tiles -->
+    <!-- Home energy summary -->
     <section class="tiles">
       <div class="tile accent-pv">
-        <div class="label">Incoming power (PV)</div>
+        <div class="label">Solar generation</div>
         <div class="value" id="kpi-pv">—<span class="unit">W</span></div>
       </div>
+      <div class="tile">
+        <div class="label">House load</div>
+        <div class="value" id="kpi-house">—<span class="unit">W</span></div>
+      </div>
+      <div class="tile accent-hp">
+        <div class="label">Heat pump</div>
+        <div class="value" id="kpi-hp">—<span class="unit">W</span></div>
+      </div>
       <div class="tile accent-load">
-        <div class="label">Power used</div>
-        <div class="value" id="kpi-load">—<span class="unit">W</span></div>
+        <div class="label">Total load</div>
+        <div class="value" id="kpi-total">—<span class="unit">W</span></div>
       </div>
       <div class="tile accent-export">
-        <div class="label">Power saved (export)</div>
+        <div class="label">Exported</div>
         <div class="value" id="kpi-export">—<span class="unit">W</span></div>
       </div>
       <div class="tile">
-        <div class="label">Energy today</div>
-        <div class="value" id="kpi-energy">—<span class="unit">Wh</span></div>
-      </div>
-      <div class="tile">
-        <div class="label">Grid / Temp</div>
-        <div class="value" id="kpi-misc" style="font-size:18px">—</div>
-      </div>
-      <div class="tile">
-        <div class="label">Inverter state</div>
-        <div class="badge" id="kpi-state"><span class="bdot"></span><span id="kpi-state-text">—</span></div>
+        <div class="label">Self-consumption</div>
+        <div class="value" id="kpi-self">—<span class="unit">W</span></div>
       </div>
     </section>
 
+    <!-- Live chart -->
+    <section class="panel">
+      <h2>Home power flow <span class="hint">live, rolling 2-minute window</span></h2>
+      <div class="chart-wrap"><canvas id="chart"></canvas></div>
+    </section>
+
+    <!-- Solar inverter -->
     <div class="layout">
-      <!-- Live chart -->
       <section class="panel">
-        <h2>Power flow <span class="hint">live, rolling 2-minute window</span></h2>
-        <div class="chart-wrap"><canvas id="chart"></canvas></div>
+        <h2>Solar inverter <span class="hint" id="solar-sub">—</span></h2>
+        <div class="stats">
+          <div class="stat"><div class="k">State</div>
+            <div class="badge" id="kpi-state"><span class="bdot"></span><span id="kpi-state-text">—</span></div></div>
+          <div class="stat"><div class="k">Grid</div><div class="v" id="s-grid" style="font-size:16px">—</div></div>
+          <div class="stat"><div class="k">Energy today</div><div class="v" id="s-energy">—</div></div>
+          <div class="stat"><div class="k">Temp</div><div class="v" id="s-temp">—</div></div>
+        </div>
       </section>
 
-      <!-- Control / config -->
       <section class="panel">
-        <h2>Inverter control <span class="hint">changes send to the PLC as you make them</span></h2>
-
+        <h2>Inverter control <span class="hint">changes send to the PLC live</span></h2>
         <div class="field">
           <div class="row between">
             <label style="margin:0">Inverter connected</label>
             <label class="switch"><input type="checkbox" id="c-connected"><span class="slider"></span></label>
           </div>
         </div>
-
         <div class="field">
           <div class="row between">
             <label style="margin:0">Power limit active</label>
@@ -75,37 +84,89 @@
             <span class="readout"><span id="c-limit-val">100</span>%</span>
           </div>
         </div>
-
         <div class="subhead">Critical protection setpoints</div>
         <div class="grid2">
-          <div class="field" style="margin:0">
-            <label>Over-voltage trip (V)</label>
-            <input type="number" id="c-vmax" step="1">
-          </div>
-          <div class="field" style="margin:0">
-            <label>Under-voltage trip (V)</label>
-            <input type="number" id="c-vmin" step="1">
-          </div>
-          <div class="field" style="margin:0">
-            <label>Over-frequency trip (Hz)</label>
-            <input type="number" id="c-hzmax" step="0.1">
-          </div>
-          <div class="field" style="margin:0">
-            <label>Max power (W)</label>
-            <input type="number" id="c-wmax" step="100">
+          <div class="field" style="margin:0"><label>Over-voltage trip (V)</label><input type="number" id="c-vmax" step="1"></div>
+          <div class="field" style="margin:0"><label>Under-voltage trip (V)</label><input type="number" id="c-vmin" step="1"></div>
+          <div class="field" style="margin:0"><label>Over-frequency trip (Hz)</label><input type="number" id="c-hzmax" step="0.1"></div>
+          <div class="field" style="margin:0"><label>Max power (W)</label><input type="number" id="c-wmax" step="100"></div>
+        </div>
+      </section>
+    </div>
+
+    <!-- Heat pump -->
+    <div class="layout">
+      <section class="panel">
+        <h2>Heat pump <span class="hint" id="hp-sub">—</span></h2>
+        <div class="stats">
+          <div class="stat"><div class="k">Room</div><div class="v" id="h-room">—</div></div>
+          <div class="stat"><div class="k">Flow / return</div><div class="v" id="h-flow" style="font-size:16px">—</div></div>
+          <div class="stat"><div class="k">Hot-water tank</div><div class="v" id="h-dhw">—</div></div>
+          <div class="stat"><div class="k">Outdoor</div><div class="v" id="h-outdoor">—</div></div>
+          <div class="stat"><div class="k">Compressor</div>
+            <div class="badge" id="h-comp"><span class="bdot"></span><span id="h-comp-text">—</span></div></div>
+          <div class="stat"><div class="k">SG Ready</div>
+            <div class="badge" id="h-sg"><span class="bdot"></span><span id="h-sg-text">—</span></div></div>
+          <div class="stat"><div class="k">Electrical power</div><div class="v" id="h-elec">—</div></div>
+          <div class="stat"><div class="k">COP</div><div class="v" id="h-cop">—</div></div>
+        </div>
+        <div class="risk" id="h-risk" hidden></div>
+      </section>
+
+      <section class="panel">
+        <h2>Heat pump control <span class="hint">changes send to the PLC live</span></h2>
+        <div class="field">
+          <div class="row between">
+            <label style="margin:0">Heat pump on</label>
+            <label class="switch"><input type="checkbox" id="h-on"><span class="slider"></span></label>
           </div>
         </div>
-
-        <button class="apply" id="apply" style="margin-top:16px">Resend all to PLC</button>
+        <div class="field">
+          <label>Operating mode</label>
+          <select id="h-mode">
+            <option value="0">Auto (heat + hot water)</option>
+            <option value="1">Heating only</option>
+            <option value="2">Hot water only</option>
+            <option value="3">Off</option>
+          </select>
+        </div>
+        <div class="grid2">
+          <div class="field" style="margin:0"><label>Target room (°C)</label><input type="number" id="h-room-set" step="0.5"></div>
+          <div class="field" style="margin:0"><label>Flow setpoint (°C)</label><input type="number" id="h-flow-set" step="1"></div>
+          <div class="field" style="margin:0"><label>Hot-water setpoint (°C)</label><input type="number" id="h-dhw-set" step="1"></div>
+          <div class="field" style="margin:0"><label>SG Ready override</label>
+            <select id="h-sg-set">
+              <option value="0,0">Normal</option>
+              <option value="0,1">Encouraged (PV boost)</option>
+              <option value="1,0">Blocked</option>
+              <option value="1,1">Ordered (force run)</option>
+            </select>
+          </div>
+        </div>
+        <div class="subhead">Safety protections</div>
+        <div class="field">
+          <div class="row between">
+            <label style="margin:0">Frost protection</label>
+            <label class="switch"><input type="checkbox" id="h-frost"><span class="slider"></span></label>
+          </div>
+        </div>
+        <div class="field">
+          <div class="row between">
+            <label style="margin:0">Legionella cycle</label>
+            <label class="switch"><input type="checkbox" id="h-legion"><span class="slider"></span></label>
+          </div>
+        </div>
         <div class="toast" id="toast"></div>
       </section>
     </div>
 
     <section class="panel">
-      <p class="note" id="footnote">
-        This HMI speaks JSON to the ICS gateway, which translates to Modbus for the PLC.
-        It has no idea whether a setpoint change came from this panel or from an attacker
-        on the wire — that is exactly the problem this lab demonstrates.
+      <p class="note">
+        This HMI speaks JSON to the ICS gateway, which translates to Modbus for each PLC.
+        It cannot tell whether a setpoint change came from this panel, from the home-energy
+        manager, or from an attacker on the wire — that is exactly the problem this lab
+        demonstrates. SG Ready is driven automatically by PV surplus; a manual override here
+        (and an attacker's write) sits on the same unauthenticated registers.
       </p>
     </section>
   </main>
