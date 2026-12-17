@@ -33,31 +33,38 @@ straight through to the PLC over Modbus.*
 
 ### Architecture
 
+![Architecture: the PLC sits on an isolated field_net reachable only through the gateway; the attacker on exposed_net can reach the PLC's Modbus port only when the exposed overlay publishes it, shown as the red dashed path](docs/architecture.svg)
+
+<details>
+<summary>Diagram source (Mermaid)</summary>
+
 ```mermaid
 flowchart LR
-    Browser([Your browser])
+    Browser(["Your browser"])
 
-    subgraph field["field_net — internal, isolated"]
+    subgraph field [field_net - internal and isolated]
         PLC["PLC<br/>SunSpec solar inverter<br/>Modbus/TCP :502"]
     end
 
     GW["Gateway / ICS<br/>:8001"]
 
-    subgraph control["control_net"]
+    subgraph control [control_net]
         HMI["HMI dashboard<br/>:8000"]
     end
 
-    subgraph exposed["exposed_net"]
-        ATT["Attacker"]
+    subgraph exposed [exposed_net]
+        ATT[Attacker]
     end
 
-    PLC <-->|"Modbus/TCP"| GW
-    GW <-->|"REST / WebSocket"| HMI
+    PLC <-->|Modbus/TCP| GW
+    GW <-->|REST / WebSocket| HMI
     Browser --> HMI
-    ATT -. "Modbus/TCP · no auth<br/>(only with the exposed overlay)" .-> PLC
+    ATT -. "Modbus/TCP, no auth (exposed overlay only)" .-> PLC
 
-    linkStyle 3 stroke:#dc3c3d,stroke-width:2px;
+    linkStyle 3 stroke:#dc3c3d,stroke-width:2px
 ```
+
+</details>
 
 The gateway is the only component on both `field_net` and `control_net`, so in the
 secure topology it is the sole path to the PLC. The red dashed arrow is the dangerous
