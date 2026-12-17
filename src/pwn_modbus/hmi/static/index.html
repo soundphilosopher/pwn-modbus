@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>SunnyFab Energy — Plant HMI</title>
+  <link rel="icon" href="data:,">
   <link rel="stylesheet" href="/static/style.css">
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 </head>
@@ -60,14 +61,14 @@
         <div class="field">
           <div class="row between">
             <label style="margin:0">Inverter connected</label>
-            <span class="switch"><input type="checkbox" id="c-connected"><span class="slider"></span></span>
+            <label class="switch"><input type="checkbox" id="c-connected"><span class="slider"></span></label>
           </div>
         </div>
 
         <div class="field">
           <div class="row between">
             <label style="margin:0">Power limit active</label>
-            <span class="switch"><input type="checkbox" id="c-limit-ena"><span class="slider"></span></span>
+            <label class="switch"><input type="checkbox" id="c-limit-ena"><span class="slider"></span></label>
           </div>
           <div class="row" style="margin-top:10px">
             <input type="range" id="c-limit-pct" min="0" max="100" value="100">
