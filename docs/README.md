@@ -19,10 +19,12 @@ This is the fourth piece of the suite:
 ## Contents
 
 ### Background
+
 - [01 · OT/ICS primer](handbook/01-ot-ics-primer.md) — OT vs IT, the Purdue model, IEC 62443 zones & conduits.
 - [02 · The private & small-vendor sector](handbook/02-private-sector.md) — who runs OT at home and in small shops, and the gear that speaks Modbus.
 
 ### This lab
+
 - [03 · Architecture](handbook/03-architecture.md) — the lab mapped onto the reference models.
 - [04 · Attack surface](handbook/04-attack-surface.md) — enumerated per device and interface.
 - [05 · Threat model](handbook/05-threat-model.md) — STRIDE, MITRE ATT&CK for ICS, attack trees.
@@ -30,9 +32,11 @@ This is the fourth piece of the suite:
 - [07 · Mitigations](handbook/07-mitigations.md) — segmentation, authentication, detection, the device clamp.
 
 ### Operations
+
 - [08 · Commissioning & acceptance](handbook/08-commissioning.md) — FAT → SIT → SAT.
 
 ### Reference
+
 - [Glossary](handbook/glossary.md) — categorized terms.
 - [Link gallery](handbook/links.md) — categorized, curated external resources.
 
