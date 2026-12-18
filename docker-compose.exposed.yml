@@ -26,6 +26,11 @@
 #   docker compose -f docker-compose.yml -f docker-compose.exposed.yml \
 #       run --rm attacker pwn-attacker --host mvhr --port 502 mvhr-stop
 #   ... mvhr-dump / mvhr-overspeed / mvhr-frost-off / mvhr-restore
+#
+# And the VFD water pump (host port 5024 -> container 502):
+#   docker compose -f docker-compose.yml -f docker-compose.exposed.yml \
+#       run --rm attacker pwn-attacker --host vfd --port 502 vfd-overpressure
+#   ... vfd-dump / vfd-shortcycle / vfd-stop / vfd-restore
 
 services:
   plc:
@@ -52,6 +57,13 @@ services:
   mvhr:
     ports:
       - "5023:502"         # MVHR Modbus reachable from the host
+    networks:
+      - field_net
+      - exposed_net        # ... and from the attacker's network
+
+  vfd:
+    ports:
+      - "5024:502"         # VFD water-pump Modbus reachable from the host
     networks:
       - field_net
       - exposed_net        # ... and from the attacker's network

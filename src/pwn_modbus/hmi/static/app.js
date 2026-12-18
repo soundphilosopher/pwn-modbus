@@ -210,6 +210,41 @@ function renderMvhr(v) {
   }
 }
 
+// --- VFD water pump + pressure gauge -----------------------------------------
+const pressureGauge = makeGauge(el("pressure-gauge"), {
+  min: 0,
+  max: 10,
+  unit: "bar",
+  zones: [
+    { from: 0, to: 4, color: C.export }, // normal
+    { from: 4, to: 6, color: css.getPropertyValue("--series-hp").trim() }, // high
+    { from: 6, to: 10, color: css.getPropertyValue("--critical").trim() }, // overpressure
+  ],
+});
+const PUMP_STATE_CLASS = { RUNNING: "good", STOPPED: "", FAULT: "crit" };
+
+function renderVfd(p) {
+  if (!p) { el("p-sub").textContent = "offline"; return; }
+  el("p-sub").textContent = `${p.model} · ${p.mode_name}`;
+  const badge = el("p-state");
+  badge.className = "badge " + (PUMP_STATE_CLASS[p.run_state_name] || "");
+  el("p-state-text").textContent = p.run_state_name;
+  el("p-freq").textContent = `${p.freq_hz} Hz`;
+  el("p-flow").textContent = `${p.flow_lpm} L/min`;
+  el("p-current").textContent = `${p.current_a} A · ${p.elec_w} W`;
+  el("p-temp").textContent = `${p.motor_temp_c} °C`;
+  el("p-minrun").textContent = `${p.min_run_s} s`;
+  pressureGauge.update(p.pressure_bar, `${p.pressure_bar} bar`);
+
+  const risk = el("p-risk");
+  if (p.risks && p.risks.length) {
+    risk.hidden = false;
+    risk.textContent = "⚠ " + p.risks.join(", ").replaceAll("_", " ").toLowerCase();
+  } else {
+    risk.hidden = true;
+  }
+}
+
 // --- config form -------------------------------------------------------------
 // Each field names the device it routes to and how it maps to/from telemetry.
 // A field refreshes from live telemetry only when the operator isn't editing it,
@@ -241,6 +276,13 @@ const fields = {
   "v-co2-set": { dev: "mvhr", key: "co2_setpoint_ppm", get: (v) => v.co2_setpoint_ppm, ...NUM },
   "v-bypass": { dev: "mvhr", key: "bypass_enabled", get: (v) => v.bypass_enabled, ...CB },
   "v-frost": { dev: "mvhr", key: "frost_enabled", get: (v) => v.frost_enabled, ...CB },
+  // VFD water pump
+  "p-run": { dev: "vfd", key: "run", get: (p) => p.running, ...CB },
+  "p-mode": { dev: "vfd", key: "mode", get: (p) => p.mode, set: (e, x) => (e.value = String(x)), read: (e) => Number(e.value) },
+  "p-pset": { dev: "vfd", key: "pressure_setpoint_bar", get: (p) => p.pressure_setpoint_bar, ...NUM },
+  "p-fset": { dev: "vfd", key: "freq_setpoint_hz", get: (p) => p.freq_setpoint_hz, ...NUM },
+  "p-fmax": { dev: "vfd", key: "freq_max_hz", get: (p) => p.freq_max_hz, ...NUM },
+  "p-minrun-set": { dev: "vfd", key: "min_run_s", get: (p) => p.min_run_s, ...NUM },
 };
 const dirty = new Set();
 
@@ -316,13 +358,14 @@ function connect() {
     setLink(true, "live");
     const label = new Date().toLocaleTimeString();
     const solar = t.solar, hp = t.heatpump;
-    const sources = { solar, heatpump: hp, meter: t.meter, mvhr: t.mvhr };
+    const sources = { solar, heatpump: hp, meter: t.meter, mvhr: t.mvhr, vfd: t.vfd };
 
     renderHome(t.home);
     renderSolar(solar);
     renderHeatpump(hp);
     renderMeter(t.meter, t.home);
     renderMvhr(t.mvhr);
+    renderVfd(t.vfd);
     pushPoint(label, t.home, hp ? hp.elec_w : 0);
 
     el("device-sub").textContent =

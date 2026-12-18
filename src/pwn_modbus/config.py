@@ -75,11 +75,22 @@ MVHR_CO2_GEN_PPM_S = _float("MVHR_CO2_GEN_PPM_S", 2.5)  # occupant CO2 generatio
 MVHR_VENT_K = _float("MVHR_VENT_K", 0.015)  # ventilation removal constant at full fans
 MVHR_FAN_MAX_W = _float("MVHR_FAN_MAX_W", 200.0)  # fan power at 100%
 
+# --- VFD water pump (a fifth simulated PLC) ---------------------------------------
+VFD_BIND = _str("VFD_BIND", "0.0.0.0")
+VFD_PORT = _int("VFD_PORT", 5024)  # 502 in its container; 5024 locally
+VFD_UNIT_ID = _int("VFD_UNIT_ID", 1)
+VFD_PUMP_MAX_BAR = _float("VFD_PUMP_MAX_BAR", 5.0)  # shut-off head at rated speed
+VFD_MAX_FLOW_LPM = _float("VFD_MAX_FLOW_LPM", 60.0)  # max flow at rated speed
+VFD_RATED_W = _float("VFD_RATED_W", 2200.0)  # motor rated power
+VFD_DEMAND_MEAN_LPM = _float("VFD_DEMAND_MEAN_LPM", 20.0)  # average consumer draw
+VFD_DEMAND_SWING_LPM = _float("VFD_DEMAND_SWING_LPM", 18.0)  # draw variation over the day
+
 # --- Gateway (ICS: Modbus client -> clean REST/JSON) -----------------------------
 PLC_HOST = _str("PLC_HOST", "127.0.0.1")
 HEATPUMP_HOST = _str("HEATPUMP_HOST", "127.0.0.1")
 METER_HOST = _str("METER_HOST", "127.0.0.1")
 MVHR_HOST = _str("MVHR_HOST", "127.0.0.1")
+VFD_HOST = _str("VFD_HOST", "127.0.0.1")
 
 # Home energy manager: when PV surplus exceeds the threshold, nudge the heat pump
 # into SG Ready "encouraged" so it soaks the surplus into the hot-water tank.

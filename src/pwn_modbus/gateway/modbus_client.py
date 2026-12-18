@@ -20,6 +20,7 @@ from ..meter import registers as meter_reg
 from ..mvhr import registers as mvhr_reg
 from ..sunspec import registers as reg
 from ..sunspec.store import RegisterStore
+from ..vfd import registers as vfd_reg
 
 log = logging.getLogger("pwn_modbus.gateway")
 
@@ -202,5 +203,36 @@ def decode_mvhr(store: RegisterStore) -> dict:
         "co2_setpoint_ppm": store.get_point("Set_CO2"),
         "bypass_enabled": store.get_point("Bypass_Ena") == 1,
         "frost_enabled": store.get_point("Frost_Ena") == 1,
+        "risks": risks,
+    }
+
+
+def decode_vfd(store: RegisterStore) -> dict:
+    """Project the VFD pump store into the HMI's flat telemetry view."""
+    evt = store.get_point("Evt")
+    rs = store.get_point("RunState")
+    mode = store.get_point("Mode")
+    risks = [name for bit, name in vfd_reg.EVT_NAMES.items() if evt & bit]
+    return {
+        "manufacturer": store.get_string("Mn"),
+        "model": store.get_string("Md"),
+        "serial": store.get_string("SN"),
+        "firmware": store.get_string("Vr"),
+        "freq_hz": round(store.get_scaled("Freq_out"), 1),
+        "motor_speed_rpm": store.get_point("MotorSpeed"),
+        "current_a": round(store.get_scaled("MotorCurrent"), 1),
+        "elec_w": store.get_point("P_elec"),
+        "pressure_bar": round(store.get_scaled("Pressure"), 2),
+        "flow_lpm": round(store.get_scaled("Flow"), 1),
+        "motor_temp_c": round(store.get_scaled("MotorTemp"), 1),
+        "run_state": rs,
+        "run_state_name": vfd_reg.RS_NAMES.get(rs, f"? ({rs})"),
+        "running": store.get_point("RunStop") == 1,
+        "mode": mode,
+        "mode_name": vfd_reg.PM_NAMES.get(mode, f"? ({mode})"),
+        "freq_setpoint_hz": round(store.get_scaled("Freq_Set"), 1),
+        "pressure_setpoint_bar": round(store.get_scaled("Pressure_Set"), 2),
+        "freq_max_hz": round(store.get_scaled("Freq_Max"), 1),
+        "min_run_s": store.get_point("MinRun_s"),
         "risks": risks,
     }

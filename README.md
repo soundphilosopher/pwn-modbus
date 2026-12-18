@@ -34,9 +34,10 @@ manager is soaking PV surplus into the hot-water tank.*
 | **Heat-pump PLC** | A fake air-to-water heat pump: a Modbus/TCP server with a vendor-style register map (flow/return/DHW/room temps, compressor, COP, **SG Ready**, frost & Legionella protection), driven by a thermal simulation. | `pymodbus` |
 | **Energy meter PLC** | A fake grid-connection meter: a Modbus/TCP server with a vendor-style map (per-phase voltage, frequency, signed import/export power, energy totals) and a writable **CT ratio / offset** calibration — the classic metering attack surface. | `pymodbus` |
 | **MVHR PLC** | A fake ventilation unit (mechanical ventilation with heat recovery): supply/extract/outdoor/exhaust temps, indoor **CO₂** and humidity, fan speeds, heat-recovery %, summer bypass and filter status, with writable fan level, mode, CO₂ target and exchanger frost protection. | `pymodbus` |
-| **Gateway (ICS)** | Polls all three PLCs over Modbus, decodes them into clean JSON with a combined home-energy summary, translates config back into Modbus writes, runs the **home-energy manager (HEMS)** that drives SG Ready from the meter's PV surplus, and cross-checks the meter against the inverter to flag tampering. | `FastAPI` |
-| **HMI** | A dark SCADA-style web dashboard: live home power-flow graph, solar-inverter and heat-pump panels with controls, and a grid-meter panel with an import/export gauge and a tamper warning. | `FastAPI` + WebSocket + `Chart.js` |
-| **Attacker** | A CLI of unauthenticated Modbus attacks against every PLC: recon, full read, kill-switch/throttle/over-voltage (solar), freeze/scald/Legionella/disable-protection/compressor-abuse (heat pump), and meter spoof/overbill/blackout that falsify readings and hijack the HEMS. | `pwntools` + `pymodbus` |
+| **VFD PLC** | A fake variable-frequency drive on a pressure-boost water pump: output frequency, motor speed/current/power, delivered **pressure** and flow, DC-bus and motor temperature, with a writable pressure/frequency setpoint, frequency ceiling and anti-short-cycle minimum run time — driven by a pump affinity-law model. | `pymodbus` |
+| **Gateway (ICS)** | Polls every PLC over Modbus, decodes them into clean JSON with a combined home-energy summary, translates config back into Modbus writes, runs the **home-energy manager (HEMS)** that drives SG Ready from the meter's PV surplus, and cross-checks the meter against the inverter to flag tampering. | `FastAPI` |
+| **HMI** | A dark SCADA-style web dashboard: live home power-flow graph, solar-inverter, heat-pump, ventilation and water-pump panels with controls, and a grid-meter panel with an import/export gauge and a tamper warning. | `FastAPI` + WebSocket + `Chart.js` |
+| **Attacker** | A CLI of unauthenticated Modbus attacks against every PLC: recon, full read, kill-switch/throttle/over-voltage (solar), freeze/scald/Legionella/disable-protection/compressor-abuse (heat pump), meter spoof/overbill/blackout that falsify readings and hijack the HEMS, ventilation stop/overspeed/frost-off, and water-pump overpressure/short-cycle/stop. | `pwntools` + `pymodbus` |
 
 ### Architecture
 
@@ -49,6 +50,7 @@ flowchart LR
         HP["Heat pump PLC<br/>SG Ready · Modbus/TCP :502"]
         MT["Energy meter PLC<br/>CT ratio · Modbus/TCP :502"]
         MV["MVHR PLC<br/>CO2 · Modbus/TCP :502"]
+        VF["VFD pump PLC<br/>pressure · Modbus/TCP :502"]
     end
 
     GW["Gateway / ICS<br/>+ energy manager (HEMS)<br/>:8001"]
@@ -65,14 +67,16 @@ flowchart LR
     HP <-->|Modbus/TCP| GW
     MT <-->|Modbus/TCP| GW
     MV <-->|Modbus/TCP| GW
+    VF <-->|Modbus/TCP| GW
     GW <-->|REST / WebSocket| HMI
     Browser --> HMI
     ATT -. "Modbus/TCP, no auth (exposed overlay only)" .-> PLC
     ATT -. "no auth (exposed overlay only)" .-> HP
     ATT -. "no auth (exposed overlay only)" .-> MT
     ATT -. "no auth (exposed overlay only)" .-> MV
+    ATT -. "no auth (exposed overlay only)" .-> VF
 
-    linkStyle 6,7,8,9 stroke:#dc3c3d,stroke-width:2px
+    linkStyle 7,8,9,10,11 stroke:#dc3c3d,stroke-width:2px
 ```
 
 The gateway is the only component on both `field_net` and `control_net`, so in the
@@ -164,6 +168,23 @@ Over unauthenticated Modbus the attacker can:
 - `mvhr-frost-off` — disable the exchanger's frost protection, so in a cold snap the core
   ices up, heat recovery collapses and airflow blocks (`FROST_RISK`).
 
+### Water pump (VFD)
+
+Pressure-boost sets, circulation pumps and borehole pumps run on **variable-frequency
+drives** (Grundfos, Wilo, Danfoss, …) that are overwhelmingly Modbus-controlled. The drive
+holds a pressure setpoint by varying the motor frequency; it protects the motor with a
+frequency ceiling and a minimum run time (anti-short-cycle). The HMI shows delivered
+pressure on a gauge alongside frequency, flow and motor current.
+
+Over unauthenticated Modbus the attacker can:
+
+- `vfd-overpressure` — lift the frequency ceiling past the motor's rating and force full
+  speed, dead-heading the pump against a closed system: pressure climbs past the relief
+  point (the gauge goes red, `OVERPRESSURE`/`DEADHEAD` raise) — real plumbing bursts;
+- `vfd-shortcycle` — zero the minimum run time, so the pressure controller hammers the
+  motor on and off (`SHORT_CYCLE`): the drive and motor wear out fast;
+- `vfd-stop` — stop the pump outright, cutting the water supply.
+
 ---
 
 ## Requirements
@@ -239,6 +260,13 @@ $C --host mvhr --port 502 mvhr-stop               # fans off → indoor CO₂ cl
 $C --host mvhr --port 502 mvhr-overspeed          # fans past their rating → FAN_OVERSPEED
 $C --host mvhr --port 502 mvhr-frost-off          # disable exchanger frost protection
 $C --host mvhr --port 502 mvhr-restore            # reset to safe defaults
+
+# VFD water pump (--host vfd --port 502)
+$C --host vfd --port 502 vfd-dump                 # reads the drive, no auth
+$C --host vfd --port 502 vfd-overpressure         # force max frequency → dead-head the pump
+$C --host vfd --port 502 vfd-shortcycle           # zero the min run time → short-cycle the motor
+$C --host vfd --port 502 vfd-stop                 # stop the pump → cut the water
+$C --host vfd --port 502 vfd-restore              # reset to safe defaults
 ```
 
 Every one of those took no password, no key, no exploit — just a TCP connection.
@@ -255,12 +283,14 @@ uv run pwn-plc        # solar inverter on 127.0.0.1:5020
 uv run pwn-heatpump   # heat pump on 127.0.0.1:5021
 uv run pwn-meter      # grid meter on 127.0.0.1:5022
 uv run pwn-mvhr       # ventilation on 127.0.0.1:5023
+uv run pwn-vfd        # water pump on 127.0.0.1:5024
 uv run pwn-gateway    # ICS gateway on :8001
 uv run pwn-hmi        # dashboard on http://localhost:8000
 ```
 
 Then attack the (locally exposed) PLCs — the attacker defaults to the right port per
-scenario (`5020` for solar, `5021` for the `hp-*`/heat-pump scenarios):
+scenario (`5020` for solar, `5021` for `hp-*`, `5022` for `meter-*`, `5023` for `mvhr-*`,
+`5024` for `vfd-*`):
 
 ```bash
 uv run pwn-attacker recon           # solar
@@ -275,6 +305,14 @@ uv run pwn-attacker hp-restore
 uv run pwn-attacker meter-dump      # energy meter
 uv run pwn-attacker meter-spoof     # fake export → HEMS boosts the heat pump
 uv run pwn-attacker meter-restore
+
+uv run pwn-attacker mvhr-dump       # ventilation
+uv run pwn-attacker mvhr-stop       # fans off → CO₂ climbs
+uv run pwn-attacker mvhr-restore
+
+uv run pwn-attacker vfd-dump        # water pump
+uv run pwn-attacker vfd-overpressure # dead-head the pump
+uv run pwn-attacker vfd-restore
 ```
 
 Configuration is environment-driven; see [`.env.example`](.env.example). To use it:
@@ -317,7 +355,7 @@ bound by the HMI's input validation. They can:
   component that *does* authenticate.
 - **Use authenticated transports** where available (e.g. Modbus/TCP Security — TLS with
   client certs, per IEC/the Modbus Organization), or tunnel over mTLS.
-- **Defense in depth on the device:** both PLCs here have a `SAFETY_CLAMP` flag
+- **Defense in depth on the device:** the PLCs here have a `SAFETY_CLAMP` flag
   (`SAFETY_CLAMP=1`) that makes them reject out-of-range setpoints — the heat pump, for
   instance, clamps the hot-water setpoint back to a safe band and restores the compressor
   dwell and protections. It helps — but notice
@@ -344,9 +382,10 @@ src/pwn_modbus/
   heatpump/       # heat-pump server, thermal simulation, SG Ready + protection policy
   meter/          # grid-meter server + simulation (writable CT ratio / offset)
   mvhr/           # ventilation server + CO2/heat-recovery simulation + control policy
+  vfd/            # water-pump VFD server + pump affinity-law simulation + control policy
   gateway/        # Modbus client for every device + FastAPI REST + the HEMS loop
   hmi/            # FastAPI + WebSocket + Chart.js smart-home dashboard (+ SVG gauges)
-  attacker/       # recon (pwntools) + solar, heat-pump, meter and MVHR scenarios (pymodbus)
+  attacker/       # recon (pwntools) + solar, heat-pump, meter, MVHR and VFD scenarios (pymodbus)
 ```
 
 ## License

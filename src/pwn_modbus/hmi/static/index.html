@@ -216,6 +216,46 @@
       </section>
     </div>
 
+    <!-- VFD water pump -->
+    <div class="layout">
+      <section class="panel">
+        <h2>Water pump (VFD) <span class="hint" id="p-sub">—</span></h2>
+        <div class="warn-banner" id="p-risk" hidden></div>
+        <div class="gauge-wrap"><svg id="pressure-gauge"></svg></div>
+        <div class="stats">
+          <div class="stat"><div class="k">State</div>
+            <div class="badge" id="p-state"><span class="bdot"></span><span id="p-state-text">—</span></div></div>
+          <div class="stat"><div class="k">Frequency</div><div class="v" id="p-freq">—</div></div>
+          <div class="stat"><div class="k">Flow</div><div class="v" id="p-flow">—</div></div>
+          <div class="stat"><div class="k">Current / power</div><div class="v" id="p-current" style="font-size:16px">—</div></div>
+          <div class="stat"><div class="k">Motor temp</div><div class="v" id="p-temp">—</div></div>
+          <div class="stat"><div class="k">Min run</div><div class="v" id="p-minrun">—</div></div>
+        </div>
+      </section>
+      <section class="panel">
+        <h2>Pump control <span class="hint">changes send to the PLC live</span></h2>
+        <div class="field">
+          <div class="row between">
+            <label style="margin:0">Pump running</label>
+            <label class="switch"><input type="checkbox" id="p-run"><span class="slider"></span></label>
+          </div>
+        </div>
+        <div class="field">
+          <label>Mode</label>
+          <select id="p-mode">
+            <option value="0">Auto (pressure)</option>
+            <option value="1">Manual (frequency)</option>
+          </select>
+        </div>
+        <div class="grid2">
+          <div class="field" style="margin:0"><label>Pressure setpoint (bar)</label><input type="number" id="p-pset" step="0.1"></div>
+          <div class="field" style="margin:0"><label>Frequency setpoint (Hz)</label><input type="number" id="p-fset" step="1"></div>
+          <div class="field" style="margin:0"><label>Max frequency (Hz)</label><input type="number" id="p-fmax" step="1"></div>
+          <div class="field" style="margin:0"><label>Min run time (s)</label><input type="number" id="p-minrun-set" step="5"></div>
+        </div>
+      </section>
+    </div>
+
     <!-- Grid meter -->
     <div class="layout">
       <section class="panel">

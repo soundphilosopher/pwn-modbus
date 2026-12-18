@@ -47,6 +47,14 @@ services:
     networks:
       - field_net
 
+  vfd:
+    build: .
+    command: pwn-vfd
+    environment:
+      VFD_PORT: "502"
+    networks:
+      - field_net
+
   gateway:
     build: .
     command: pwn-gateway
