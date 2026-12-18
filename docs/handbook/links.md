@@ -50,10 +50,10 @@ use them only against systems you own or are authorized to test.
 
 ## Incidents & case studies (why this matters)
 
-- [Stuxnet (Wikipedia)](https://en.wikipedia.org/wiki/Stuxnet) — PLC manipulation at Natanz.
-- [Industroyer / CRASHOVERRIDE (Wikipedia)](https://en.wikipedia.org/wiki/Industroyer) — grid-targeting malware.
-- [TRITON / TRISIS (Wikipedia)](https://en.wikipedia.org/wiki/Triton_(malware)) — malware targeting a safety system (SIS).
-- [Oldsmar water-treatment intrusion (Wikipedia)](https://en.wikipedia.org/wiki/Oldsmar_water_treatment_plant_hack) — remote tampering with a small utility.
+- [Stuxnet — MITRE ATT&CK S0603](https://attack.mitre.org/software/S0603/) — PLC manipulation at Natanz; the first publicly reported ICS-targeting malware.
+- [Industroyer / CRASHOVERRIDE — MITRE ATT&CK S0604](https://attack.mitre.org/software/S0604/) — grid-targeting malware (2016 Ukraine substation attack).
+- [TRITON / TRISIS — MITRE ATT&CK S1009](https://attack.mitre.org/software/S1009/) — malware targeting a safety instrumented system (SIS); see also [campaign C0030](https://attack.mitre.org/campaigns/C0030/).
+- [Compromise of a U.S. water-treatment facility — CISA AA21-042A](https://www.cisa.gov/news-events/cybersecurity-advisories/aa21-042a) — remote tampering (Oldsmar, FL); official joint advisory.
 
 ## Reading
 
