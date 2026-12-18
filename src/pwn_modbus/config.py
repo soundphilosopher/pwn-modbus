@@ -85,12 +85,22 @@ VFD_RATED_W = _float("VFD_RATED_W", 2200.0)  # motor rated power
 VFD_DEMAND_MEAN_LPM = _float("VFD_DEMAND_MEAN_LPM", 20.0)  # average consumer draw
 VFD_DEMAND_SWING_LPM = _float("VFD_DEMAND_SWING_LPM", 18.0)  # draw variation over the day
 
+# --- UPS (a sixth simulated PLC) -------------------------------------------------
+UPS_BIND = _str("UPS_BIND", "0.0.0.0")
+UPS_PORT = _int("UPS_PORT", 5025)  # 502 in its container; 5025 locally
+UPS_UNIT_ID = _int("UPS_UNIT_ID", 1)
+UPS_RATED_W = _float("UPS_RATED_W", 900.0)  # power the load would draw at 100 %
+UPS_LOAD_MEAN_PCT = _float("UPS_LOAD_MEAN_PCT", 35.0)  # average protected-load level
+UPS_BATTERY_WH = _float("UPS_BATTERY_WH", 450.0)  # usable battery energy
+UPS_CHARGE_W = _float("UPS_CHARGE_W", 120.0)  # recharge rate on mains
+
 # --- Gateway (ICS: Modbus client -> clean REST/JSON) -----------------------------
 PLC_HOST = _str("PLC_HOST", "127.0.0.1")
 HEATPUMP_HOST = _str("HEATPUMP_HOST", "127.0.0.1")
 METER_HOST = _str("METER_HOST", "127.0.0.1")
 MVHR_HOST = _str("MVHR_HOST", "127.0.0.1")
 VFD_HOST = _str("VFD_HOST", "127.0.0.1")
+UPS_HOST = _str("UPS_HOST", "127.0.0.1")
 
 # Home energy manager: when PV surplus exceeds the threshold, nudge the heat pump
 # into SG Ready "encouraged" so it soaks the surplus into the hot-water tank.

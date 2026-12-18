@@ -20,6 +20,7 @@ from ..meter import registers as meter_reg
 from ..mvhr import registers as mvhr_reg
 from ..sunspec import registers as reg
 from ..sunspec.store import RegisterStore
+from ..ups import registers as ups_reg
 from ..vfd import registers as vfd_reg
 
 log = logging.getLogger("pwn_modbus.gateway")
@@ -234,5 +235,35 @@ def decode_vfd(store: RegisterStore) -> dict:
         "pressure_setpoint_bar": round(store.get_scaled("Pressure_Set"), 2),
         "freq_max_hz": round(store.get_scaled("Freq_Max"), 1),
         "min_run_s": store.get_point("MinRun_s"),
+        "risks": risks,
+    }
+
+
+def decode_ups(store: RegisterStore) -> dict:
+    """Project the UPS store into the HMI's flat telemetry view."""
+    evt = store.get_point("Evt")
+    status = store.get_point("Status")
+    risks = [name for bit, name in ups_reg.EVT_NAMES.items() if evt & bit]
+    return {
+        "manufacturer": store.get_string("Mn"),
+        "model": store.get_string("Md"),
+        "serial": store.get_string("SN"),
+        "firmware": store.get_string("Vr"),
+        "input_v": store.get_point("InputV"),
+        "output_v": store.get_point("OutputV"),
+        "freq_hz": round(store.get_scaled("Freq"), 1),
+        "load_pct": store.get_point("Load"),
+        "battery_pct": store.get_point("BattCharge"),
+        "battery_v": round(store.get_scaled("BattV"), 1),
+        "runtime_min": store.get_point("Runtime"),
+        "battery_temp_c": round(store.get_scaled("BattTemp"), 1),
+        "status": status,
+        "status_name": ups_reg.US_NAMES.get(status, f"? ({status})"),
+        "on_battery": status == ups_reg.US_ON_BATTERY,
+        "output_enabled": store.get_point("Output_Ena") == 1,
+        "alarm_enabled": store.get_point("Alarm_Ena") == 1,
+        "charger_enabled": store.get_point("Charger_Ena") == 1,
+        "self_test": store.get_point("SelfTest") == 1,
+        "low_batt_threshold_pct": store.get_point("LowBatt_Thr"),
         "risks": risks,
     }

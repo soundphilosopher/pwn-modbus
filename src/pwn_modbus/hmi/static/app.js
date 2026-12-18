@@ -245,6 +245,55 @@ function renderVfd(p) {
   }
 }
 
+// --- UPS + battery/load gauges -----------------------------------------------
+const CRIT = css.getPropertyValue("--critical").trim();
+const WARN = css.getPropertyValue("--warning").trim();
+const GOOD = css.getPropertyValue("--good").trim();
+const batteryGauge = makeGauge(el("battery-gauge"), {
+  min: 0,
+  max: 100,
+  unit: "%",
+  zones: [
+    { from: 0, to: 20, color: CRIT }, // critically low
+    { from: 20, to: 50, color: WARN }, // low
+    { from: 50, to: 100, color: GOOD }, // healthy
+  ],
+});
+const loadGauge = makeGauge(el("load-gauge"), {
+  min: 0,
+  max: 120,
+  unit: "%",
+  zones: [
+    { from: 0, to: 70, color: C.export }, // comfortable
+    { from: 70, to: 90, color: WARN }, // heavy
+    { from: 90, to: 120, color: CRIT }, // overload
+  ],
+});
+const UPS_STATE_CLASS = { ONLINE: "good", ON_BATTERY: "warn", BYPASS: "warn", OUTPUT_OFF: "crit", FAULT: "crit" };
+
+function renderUps(u) {
+  if (!u) { el("u-sub").textContent = "offline"; return; }
+  el("u-sub").textContent = `${u.model} · ${u.status_name}`;
+  const badge = el("u-state");
+  badge.className = "badge " + (UPS_STATE_CLASS[u.status_name] || "");
+  el("u-state-text").textContent = u.status_name;
+  el("u-runtime").textContent = u.runtime_min >= 999 ? "—" : `${u.runtime_min} min`;
+  el("u-io").textContent = `${u.input_v} V in · ${u.output_v} V out`;
+  el("u-battv").textContent = `${u.battery_v} V`;
+  el("u-temp").textContent = `${u.battery_temp_c} °C`;
+  el("u-charger").textContent = u.charger_enabled ? "charging" : "DISABLED";
+  batteryGauge.update(u.battery_pct, `${u.battery_pct}% battery`);
+  loadGauge.update(u.load_pct, `${u.load_pct}% load`);
+
+  const risk = el("u-risk");
+  if (u.risks && u.risks.length) {
+    risk.hidden = false;
+    risk.textContent = "⚠ " + u.risks.join(", ").replaceAll("_", " ").toLowerCase();
+  } else {
+    risk.hidden = true;
+  }
+}
+
 // --- config form -------------------------------------------------------------
 // Each field names the device it routes to and how it maps to/from telemetry.
 // A field refreshes from live telemetry only when the operator isn't editing it,
@@ -283,6 +332,12 @@ const fields = {
   "p-fset": { dev: "vfd", key: "freq_setpoint_hz", get: (p) => p.freq_setpoint_hz, ...NUM },
   "p-fmax": { dev: "vfd", key: "freq_max_hz", get: (p) => p.freq_max_hz, ...NUM },
   "p-minrun-set": { dev: "vfd", key: "min_run_s", get: (p) => p.min_run_s, ...NUM },
+  // UPS
+  "u-output": { dev: "ups", key: "output_enabled", get: (u) => u.output_enabled, ...CB },
+  "u-charger-ena": { dev: "ups", key: "charger_enabled", get: (u) => u.charger_enabled, ...CB },
+  "u-alarm": { dev: "ups", key: "alarm_enabled", get: (u) => u.alarm_enabled, ...CB },
+  "u-selftest": { dev: "ups", key: "self_test", get: (u) => u.self_test, ...CB },
+  "u-lowbatt": { dev: "ups", key: "low_batt_threshold_pct", get: (u) => u.low_batt_threshold_pct, ...NUM },
 };
 const dirty = new Set();
 
@@ -358,7 +413,7 @@ function connect() {
     setLink(true, "live");
     const label = new Date().toLocaleTimeString();
     const solar = t.solar, hp = t.heatpump;
-    const sources = { solar, heatpump: hp, meter: t.meter, mvhr: t.mvhr, vfd: t.vfd };
+    const sources = { solar, heatpump: hp, meter: t.meter, mvhr: t.mvhr, vfd: t.vfd, ups: t.ups };
 
     renderHome(t.home);
     renderSolar(solar);
@@ -366,6 +421,7 @@ function connect() {
     renderMeter(t.meter, t.home);
     renderMvhr(t.mvhr);
     renderVfd(t.vfd);
+    renderUps(t.ups);
     pushPoint(label, t.home, hp ? hp.elec_w : 0);
 
     el("device-sub").textContent =

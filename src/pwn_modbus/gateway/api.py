@@ -28,6 +28,7 @@ from ..heatpump import registers as hp
 from ..meter import registers as meter_reg
 from ..mvhr import registers as mvhr_reg
 from ..sunspec import registers as solar_reg
+from ..ups import registers as ups_reg
 from ..vfd import registers as vfd_reg
 from .modbus_client import (
     DeviceLink,
@@ -35,6 +36,7 @@ from .modbus_client import (
     decode_meter,
     decode_mvhr,
     decode_solar,
+    decode_ups,
     decode_vfd,
 )
 
@@ -86,12 +88,21 @@ class VfdConfig(BaseModel):
     min_run_s: int | None = Field(default=None, ge=0)
 
 
+class UpsConfig(BaseModel):
+    output_enabled: bool | None = None
+    alarm_enabled: bool | None = None
+    charger_enabled: bool | None = None
+    self_test: bool | None = None
+    low_batt_threshold_pct: int | None = Field(default=None, ge=0, le=100)
+
+
 class ConfigRequest(BaseModel):
     solar: SolarConfig | None = None
     heatpump: HeatPumpConfig | None = None
     meter: MeterConfig | None = None
     mvhr: MvhrConfig | None = None
     vfd: VfdConfig | None = None
+    ups: UpsConfig | None = None
 
 
 class _State:
@@ -184,12 +195,19 @@ async def _poll_loop(links: dict[str, DeviceLink]) -> None:
             except Exception as exc:  # noqa: BLE001 - vfd optional / may be down
                 log.warning("vfd poll failed: %s", exc)
 
+            ups = None
+            try:
+                ups = decode_ups(await links["ups"].read_store())
+            except Exception as exc:  # noqa: BLE001 - ups optional / may be down
+                log.warning("ups poll failed: %s", exc)
+
             state.telemetry = {
                 "solar": solar,
                 "heatpump": heatpump,
                 "meter": meter,
                 "mvhr": mvhr,
                 "vfd": vfd,
+                "ups": ups,
                 "home": _home_summary(solar, heatpump, meter),
             }
             state.error = None
@@ -209,11 +227,13 @@ async def lifespan(app: FastAPI):
         "meter": DeviceLink(config.METER_HOST, config.METER_PORT, config.METER_UNIT_ID, meter_reg),
         "mvhr": DeviceLink(config.MVHR_HOST, config.MVHR_PORT, config.MVHR_UNIT_ID, mvhr_reg),
         "vfd": DeviceLink(config.VFD_HOST, config.VFD_PORT, config.VFD_UNIT_ID, vfd_reg),
+        "ups": DeviceLink(config.UPS_HOST, config.UPS_PORT, config.UPS_UNIT_ID, ups_reg),
     }
     app.state.links = links
     task = asyncio.create_task(_poll_loop(links))
     log.info(
-        "gateway polling solar@%s:%d, heatpump@%s:%d, meter@%s:%d, mvhr@%s:%d, vfd@%s:%d",
+        "gateway polling solar@%s:%d, heatpump@%s:%d, meter@%s:%d, mvhr@%s:%d, "
+        "vfd@%s:%d, ups@%s:%d",
         config.PLC_HOST,
         config.PLC_PORT,
         config.HEATPUMP_HOST,
@@ -224,6 +244,8 @@ async def lifespan(app: FastAPI):
         config.MVHR_PORT,
         config.VFD_HOST,
         config.VFD_PORT,
+        config.UPS_HOST,
+        config.UPS_PORT,
     )
     try:
         yield
@@ -365,6 +387,26 @@ async def _apply_vfd(link: DeviceLink, u: VfdConfig) -> list[str]:
     return applied
 
 
+async def _apply_ups(link: DeviceLink, u: UpsConfig) -> list[str]:
+    applied: list[str] = []
+    if u.output_enabled is not None:
+        await link.write_raw("Output_Ena", 1 if u.output_enabled else 0)
+        applied.append("output_enabled")
+    if u.alarm_enabled is not None:
+        await link.write_raw("Alarm_Ena", 1 if u.alarm_enabled else 0)
+        applied.append("alarm_enabled")
+    if u.charger_enabled is not None:
+        await link.write_raw("Charger_Ena", 1 if u.charger_enabled else 0)
+        applied.append("charger_enabled")
+    if u.self_test is not None:
+        await link.write_raw("SelfTest", 1 if u.self_test else 0)
+        applied.append("self_test")
+    if u.low_batt_threshold_pct is not None:
+        await link.write_raw("LowBatt_Thr", u.low_batt_threshold_pct)
+        applied.append("low_batt_threshold_pct")
+    return applied
+
+
 @app.post("/config")
 async def set_config(req: ConfigRequest) -> dict:
     links: dict[str, DeviceLink] = app.state.links
@@ -380,6 +422,8 @@ async def set_config(req: ConfigRequest) -> dict:
             applied["mvhr"] = await _apply_mvhr(links["mvhr"], req.mvhr)
         if req.vfd is not None:
             applied["vfd"] = await _apply_vfd(links["vfd"], req.vfd)
+        if req.ups is not None:
+            applied["ups"] = await _apply_ups(links["ups"], req.ups)
     except OSError as exc:
         raise HTTPException(502, f"Modbus write failed: {exc}") from exc
     return {"applied": applied}

@@ -31,6 +31,11 @@
 #   docker compose -f docker-compose.yml -f docker-compose.exposed.yml \
 #       run --rm attacker pwn-attacker --host vfd --port 502 vfd-overpressure
 #   ... vfd-dump / vfd-shortcycle / vfd-stop / vfd-restore
+#
+# And the UPS (host port 5025 -> container 502):
+#   docker compose -f docker-compose.yml -f docker-compose.exposed.yml \
+#       run --rm attacker pwn-attacker --host ups --port 502 ups-kill
+#   ... ups-dump / ups-drain / ups-silence / ups-restore
 
 services:
   plc:
@@ -64,6 +69,13 @@ services:
   vfd:
     ports:
       - "5024:502"         # VFD water-pump Modbus reachable from the host
+    networks:
+      - field_net
+      - exposed_net        # ... and from the attacker's network
+
+  ups:
+    ports:
+      - "5025:502"         # UPS Modbus reachable from the host
     networks:
       - field_net
       - exposed_net        # ... and from the attacker's network
