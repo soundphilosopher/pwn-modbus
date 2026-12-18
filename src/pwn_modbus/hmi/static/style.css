@@ -14,6 +14,7 @@
   --series-pv: #338ced;      /* slot 1 blue  — incoming PV */
   --series-load: #e76624;    /* slot 2 orange — power used */
   --series-export: #00a888;  /* slot 3 aqua  — power saved */
+  --series-hp: #d28e05;      /* slot 4 yellow — heat pump load */
 
   --good: #0aac23;
   --warning: #fbb315;
@@ -32,17 +33,46 @@ body {
   font-size: 14px;
 }
 
-header {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  padding: 14px 22px;
+/* App shell: left nav + content ------------------------------------------- */
+.app { display: flex; min-height: 100vh; }
+
+.sidebar {
+  width: 236px; flex: none;
+  background: var(--surface-1);
+  border-right: 1px solid var(--border);
+  display: flex; flex-direction: column;
+  padding: 18px 14px;
+  position: sticky; top: 0; height: 100vh;
+}
+.brand { padding: 6px 10px 20px; }
+.brand-name { font-size: 16px; font-weight: 700; }
+.brand-sub { color: var(--ink-2); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; margin-top: 3px; }
+
+.nav { display: flex; flex-direction: column; gap: 4px; }
+.nav-item {
+  display: flex; align-items: center; gap: 10px;
+  width: 100%; text-align: left;
+  background: transparent; color: var(--ink-2);
+  border: none; border-radius: 8px;
+  padding: 11px 12px; font-size: 14px; font-weight: 550; cursor: pointer;
+  font-family: inherit;
+}
+.nav-item:hover { background: rgba(255, 255, 255, 0.04); color: var(--ink); }
+.nav-item.active { background: rgba(51, 140, 237, 0.14); color: var(--ink); box-shadow: inset 2px 0 0 var(--series-pv); }
+.nav-ico { width: 18px; text-align: center; font-size: 15px; }
+
+.nav-foot { margin-top: auto; padding: 10px; }
+
+.content { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+
+.topbar {
+  display: flex; align-items: center; gap: 16px;
+  padding: 16px 28px;
   background: var(--surface-1);
   border-bottom: 1px solid var(--border);
 }
-header h1 { font-size: 17px; margin: 0; font-weight: 650; }
-header .sub { color: var(--ink-2); font-size: 12px; }
-header .spacer { flex: 1; }
+.topbar h1 { font-size: 18px; margin: 0; font-weight: 650; }
+.topbar .sub { color: var(--ink-2); font-size: 12px; margin-top: 2px; }
 
 .link-state {
   display: inline-flex; align-items: center; gap: 7px;
@@ -52,13 +82,37 @@ header .spacer { flex: 1; }
 .dot.ok { background: var(--good); }
 .dot.bad { background: var(--critical); }
 
-main {
-  max-width: 1180px;
+.view {
+  max-width: 1180px; width: 100%;
   margin: 0 auto;
-  padding: 20px;
+  padding: 24px 28px;
   display: grid;
   gap: 18px;
+  align-content: start;
 }
+.view[hidden] { display: none; }
+
+.section-h {
+  font-size: 13px; font-weight: 600; color: var(--ink-2);
+  text-transform: uppercase; letter-spacing: .05em; margin: 6px 0 -4px;
+}
+
+/* Device summary cards (Devices home) -------------------------------------- */
+.device-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; }
+.dev-card {
+  background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; padding: 16px;
+}
+.dev-card.offline { opacity: .55; }
+.dev-card .dc-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.dev-card .dc-name { font-size: 14px; font-weight: 600; }
+.dev-card .dc-metric { font-size: 25px; font-weight: 600; margin-top: 12px; }
+.dev-card .dc-metric .unit { font-size: 13px; color: var(--ink-2); font-weight: 400; margin-left: 3px; }
+.dev-card .dc-sub { color: var(--ink-2); font-size: 12px; margin-top: 4px; }
+.dev-card .dc-warn { color: var(--warning); font-size: 12px; font-weight: 600; margin-top: 10px; }
+.dev-card .badge { margin-top: 0; font-size: 13px; }
+
+/* Device grid used by Monitoring and Configuration views */
+.mon-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 18px; align-items: start; }
 
 /* KPI tiles ---------------------------------------------------------------- */
 .tiles {
@@ -78,6 +132,28 @@ main {
 .tile.accent-pv .value { color: var(--series-pv); }
 .tile.accent-load .value { color: var(--series-load); }
 .tile.accent-export .value { color: var(--series-export); }
+.tile.accent-hp .value { color: var(--series-hp); }
+
+/* Compact per-device stat grid inside a panel */
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 14px; }
+.stat .k { color: var(--ink-2); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
+.stat .v { font-size: 20px; font-weight: 600; margin-top: 5px; }
+.stat .badge { margin-top: 5px; font-size: 14px; }
+
+.risk {
+  margin-top: 14px; padding: 10px 12px; border-radius: 8px; font-size: 13px; font-weight: 600;
+  color: var(--critical); background: rgba(220, 60, 61, 0.12); border: 1px solid rgba(220, 60, 61, 0.35);
+}
+
+.warn-banner {
+  margin-bottom: 14px; padding: 10px 12px; border-radius: 8px; font-size: 13px; font-weight: 600;
+  color: var(--warning); background: rgba(251, 179, 21, 0.12); border: 1px solid rgba(251, 179, 21, 0.35);
+}
+
+.gauge-wrap { max-width: 280px; margin: 4px auto 0; }
+.gauge-wrap svg { width: 100%; height: auto; display: block; }
+.gauge-row { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
+.gauge-row .gauge-wrap { flex: 1 1 160px; max-width: 200px; margin: 4px 0 0; }
 
 .badge {
   display: inline-flex; align-items: center; gap: 7px;
@@ -114,6 +190,10 @@ input[type="number"] {
   border: 1px solid var(--border); border-radius: 7px; padding: 8px 10px; font-size: 14px;
 }
 input[type="range"] { width: 100%; accent-color: var(--series-pv); }
+select {
+  width: 100%; background: var(--page); color: var(--ink);
+  border: 1px solid var(--border); border-radius: 7px; padding: 8px 10px; font-size: 14px;
+}
 .readout { font-variant-numeric: tabular-nums; color: var(--ink); min-width: 48px; text-align: right; }
 
 /* Toggle switch */

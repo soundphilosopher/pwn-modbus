@@ -11,11 +11,71 @@
 #   docker compose -f docker-compose.yml -f docker-compose.exposed.yml \
 #       run --rm attacker pwn-attacker --host plc --port 502 recon
 #   ... killswitch / cap --pct 10 / overvolt / restore
+#
+# The heat pump is exposed the same way (host port 5021 -> container 502):
+#   docker compose -f docker-compose.yml -f docker-compose.exposed.yml \
+#       run --rm attacker pwn-attacker --host heatpump --port 502 hp-dump
+#   ... freeze / scald / legionella / disable-protection / compressor-abuse / hp-restore
+#
+# And the energy meter (host port 5022 -> container 502) — spoof it to fool the HEMS:
+#   docker compose -f docker-compose.yml -f docker-compose.exposed.yml \
+#       run --rm attacker pwn-attacker --host meter --port 502 meter-spoof
+#   ... meter-dump / meter-overbill / meter-blackout / meter-restore
+#
+# And the MVHR ventilation unit (host port 5023 -> container 502):
+#   docker compose -f docker-compose.yml -f docker-compose.exposed.yml \
+#       run --rm attacker pwn-attacker --host mvhr --port 502 mvhr-stop
+#   ... mvhr-dump / mvhr-overspeed / mvhr-frost-off / mvhr-restore
+#
+# And the VFD water pump (host port 5024 -> container 502):
+#   docker compose -f docker-compose.yml -f docker-compose.exposed.yml \
+#       run --rm attacker pwn-attacker --host vfd --port 502 vfd-overpressure
+#   ... vfd-dump / vfd-shortcycle / vfd-stop / vfd-restore
+#
+# And the UPS (host port 5025 -> container 502):
+#   docker compose -f docker-compose.yml -f docker-compose.exposed.yml \
+#       run --rm attacker pwn-attacker --host ups --port 502 ups-kill
+#   ... ups-dump / ups-drain / ups-silence / ups-restore
 
 services:
   plc:
     ports:
       - "502:502"          # Modbus now reachable from the host
+    networks:
+      - field_net
+      - exposed_net        # ... and from the attacker's network
+
+  heatpump:
+    ports:
+      - "5021:502"         # heat-pump Modbus reachable from the host
+    networks:
+      - field_net
+      - exposed_net        # ... and from the attacker's network
+
+  meter:
+    ports:
+      - "5022:502"         # energy-meter Modbus reachable from the host
+    networks:
+      - field_net
+      - exposed_net        # ... and from the attacker's network
+
+  mvhr:
+    ports:
+      - "5023:502"         # MVHR Modbus reachable from the host
+    networks:
+      - field_net
+      - exposed_net        # ... and from the attacker's network
+
+  vfd:
+    ports:
+      - "5024:502"         # VFD water-pump Modbus reachable from the host
+    networks:
+      - field_net
+      - exposed_net        # ... and from the attacker's network
+
+  ups:
+    ports:
+      - "5025:502"         # UPS Modbus reachable from the host
     networks:
       - field_net
       - exposed_net        # ... and from the attacker's network
