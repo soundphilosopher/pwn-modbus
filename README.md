@@ -2,15 +2,9 @@
 
 **A hands-on lab that shows why you must never expose Modbus to the internet.**
 
-Modbus/TCP — the protocol that still runs much of the world's industrial equipment,
-including solar inverters *and residential heat pumps* — has **no authentication, no
-authorization, and no encryption**. Anyone who can open a TCP connection to port `502`
-can read every sensor and *write every setpoint*. This project makes that real: a
-simulated **smart home** — a solar-inverter PLC, a heat-pump PLC and a grid-meter PLC,
-linked by an SG Ready PV-surplus energy manager — a proper control dashboard (HMI), an ICS
-gateway between them, and an attacker that turns the heating off in winter, poisons the
-hot-water tank, falsifies the meter to hijack the energy manager, and corrupts safety
-settings **while you watch the HMI react in real time**.
+Modbus/TCP — the protocol that still runs much of the world's industrial equipment, including solar inverters *and residential heat pumps* — has **no authentication, no authorization, and no encryption**.
+Anyone who can open a TCP connection to port `502` can read every sensor and *write every setpoint*.
+This project makes that real: a simulated **smart home** — a solar-inverter PLC, a heat-pump PLC and a grid-meter PLC, linked by an SG Ready PV-surplus energy manager — a proper control dashboard (HMI), an ICS gateway between them, and an attacker that turns the heating off in winter, poisons the hot-water tank, falsifies the meter to hijack the energy manager, and corrupts safety settings **while you watch the HMI react in real time**.
 
 > ⚠️ **Scope & ethics.** Everything here is *simulated* and runs on your own machine /
 > a local Docker network. The included attacker tools exist to demonstrate the risk
@@ -19,11 +13,7 @@ settings **while you watch the HMI react in real time**.
 
 ![The pwn-modbus smart-home HMI: a left navigation (Devices, Monitoring, Device Configuration) beside the Devices home — energy tiles on top and a live status card for every connected device (solar inverter, heat pump, ventilation, water pump, grid meter, UPS) below](docs/hmi.png)
 
-*The operator HMI — a left navigation splits it into **Devices** (the home overview shown
-here: energy tiles and a live status card per device), **Monitoring** (the home power-flow
-graph plus each device's readouts and gauges) and **Device Configuration** (every device's
-controls, which write straight through to the PLCs over Modbus). The same unauthenticated
-registers are driven by the energy manager — and by anyone else who can reach the wire.*
+*The operator HMI — a left navigation splits it into **Devices** (the home overview shown here: energy tiles and a live status card per device), **Monitoring** (the home power-flow graph plus each device's readouts and gauges) and **Device Configuration** (every device's controls, which write straight through to the PLCs over Modbus). The same unauthenticated registers are driven by the energy manager — and by anyone else who can reach the wire.*
 
 ---
 
@@ -84,16 +74,13 @@ flowchart LR
     linkStyle 8,9,10,11,12,13 stroke:#dc3c3d,stroke-width:2px
 ```
 
-The gateway is the only component on both `field_net` and `control_net`, so in the
-secure topology it is the sole path to the PLCs. The red dashed arrows are the dangerous
-shortcut the `docker-compose.exposed.yml` overlay opens up — putting each PLC's
-unauthenticated Modbus port within the attacker's reach.
+The gateway is the only component on both `field_net` and `control_net`, so in the secure topology it is the sole path to the PLCs.
+The red dashed arrows are the dangerous shortcut the `docker-compose.exposed.yml` overlay opens up — putting each PLC's unauthenticated Modbus port within the attacker's reach.
 
 ### Why SunSpec?
 
-To keep the demo honest, the PLC is modeled on **[SunSpec Modbus](https://sunspec.org/)**,
-the actual industry standard real inverters (SMA, Fronius, SolarEdge, Huawei) use. The
-register map implements:
+To keep the demo honest, the PLC is modeled on **[SunSpec Modbus](https://sunspec.org/)**, the actual industry standard real inverters (SMA, Fronius, SolarEdge, Huawei) use.
+The register map implements:
 
 - the `"SunS"` identity marker at register `40001`,
 - **Model 1** (Common block): manufacturer / model / serial,
@@ -103,18 +90,12 @@ register map implements:
 - **Model 123** (immediate controls): connect/disconnect and power-limit %,
 - a small vendor block for safety trip points and a site meter.
 
-A real SunSpec scanner would fingerprint this device exactly the way the `recon`
-attack does.
+A real SunSpec scanner would fingerprint this device exactly the way the `recon` attack does.
 
 ### Heat pump & SG Ready
 
-Residential heat pumps are overwhelmingly Modbus-controlled (Stiebel Eltron, Dimplex,
-NIBE, Daikin Altherma and others). There is no single cross-vendor register standard, but
-the maps are very similar — temperatures and setpoints as scaled 16-bit integers, an
-operating mode, compressor state, electrical/thermal power — so the heat-pump PLC here
-models a plausible vendor map: outdoor/flow/return/hot-water/room temperatures, compressor
-state and speed, power and COP, plus writable controls for on/off, mode, room/flow/DHW
-setpoints, and the **frost** and **Legionella** protections.
+Residential heat pumps are overwhelmingly Modbus-controlled (Stiebel Eltron, Dimplex, NIBE, Daikin Altherma and others).
+There is no single cross-vendor register standard, but the maps are very similar — temperatures and setpoints as scaled 16-bit integers, an operating mode, compressor state, electrical/thermal power — so the heat-pump PLC here models a plausible vendor map: outdoor/flow/return/hot-water/room temperatures, compressor state and speed, power and COP, plus writable controls for on/off, mode, room/flow/DHW setpoints, and the **frost** and **Legionella** protections.
 
 The one thing that *is* standardized is **[SG Ready](https://www.gridx.ai/knowledge/sg-ready)**
 (Smart Grid Ready): two binary inputs encode four states —
@@ -126,21 +107,15 @@ The one thing that *is* standardized is **[SG Ready](https://www.gridx.ai/knowle
 | 0 | 1 | **encouraged** | surplus available — raise targets, soak it into the tank |
 | 1 | 1 | **ordered** | forced run at maximum |
 
-The gateway runs a small **home-energy manager (HEMS)**: when solar generation exceeds the
-house's load by more than a threshold, it writes SG Ready = *encouraged* so the heat pump
-stores the surplus as hot water; otherwise it falls back to *normal*. (It backs off if
-something external has forced *blocked* or *ordered*, so an attacker's or operator's
-override stays put.) The HMI shows this live — and because SG Ready sits on the same
-unauthenticated registers as everything else, the attacker can hijack it too.
+The gateway runs a small **home-energy manager (HEMS)**: when solar generation exceeds the house's load by more than a threshold, it writes SG Ready = *encouraged* so the heat pump stores the surplus as hot water; otherwise it falls back to *normal*.
+(It backs off if something external has forced *blocked* or *ordered*, so an attacker's or operator's override stays put.)
+The HMI shows this live — and because SG Ready sits on the same unauthenticated registers as everything else, the attacker can hijack it too.
 
 ### Energy meter & attacking the automation
 
 The most interesting target isn't an actuator — it's the **sensor the automation trusts**.
-A grid-connection energy meter (Eastron, Carlo Gavazzi, Schneider, …) reports the net
-power at the house's connection point over Modbus, and the HEMS reads it to decide when
-there's PV surplus. Meters also expose a **writable CT ratio / calibration**, which is the
-classic real-world meter attack: you don't race the live reading, you corrupt the
-calibration once and *every* reading is wrong from then on.
+A grid-connection energy meter (Eastron, Carlo Gavazzi, Schneider, ...) reports the net power at the house's connection point over Modbus, and the HEMS reads it to decide when there's PV surplus.
+Meters also expose a **writable CT ratio / calibration**, which is the classic real-world meter attack: you don't race the live reading, you corrupt the calibration once and *every* reading is wrong from then on.
 
 So the attacker skips the heat pump entirely and lies to the meter:
 
@@ -151,61 +126,41 @@ So the attacker skips the heat pump entirely and lies to the meter:
   (metering fraud);
 - `meter-blackout` zeroes the CT ratio so real export is hidden and surplus is wasted.
 
-This is a one-device lie that moves a *different* device — a compact illustration of why
-unauthenticated sensors are as dangerous as unauthenticated actuators. The gateway does
-cross-check the meter against the inverter and the HMI shows a **tamper warning** when they
-disagree, so the lie is at least *observable* — but the naive HEMS still acts on it, which
-is the point: detection isn't mitigation if nothing is wired to stop on it.
+This is a one-device lie that moves a *different* device — a compact illustration of why unauthenticated sensors are as dangerous as unauthenticated actuators.
+The gateway does cross-check the meter against the inverter and the HMI shows a **tamper warning** when they disagree, so the lie is at least *observable* — but the naive HEMS still acts on it, which is the point: detection isn't mitigation if nothing is wired to stop on it.
 
 ### Ventilation (MVHR)
 
-Comfort ventilation is a safety system too. The heat-recovery unit (Zehnder, Helios,
-Vallox, Brink, …) balances indoor air: it tracks **CO₂** and runs the fans to keep it down,
-while a heat exchanger recovers warmth from the stale air it throws out. The HMI shows the
-live CO₂ on a gauge and the air temperatures across the exchanger.
+Comfort ventilation is a safety system too. The heat-recovery unit (Zehnder, Helios, Vallox, Brink, ...) balances indoor air: it tracks **CO₂** and runs the fans to keep it down, while a heat exchanger recovers warmth from the stale air it throws out.
+The HMI shows the live CO₂ on a gauge and the air temperatures across the exchanger.
 
 Over unauthenticated Modbus the attacker can:
 
-- `mvhr-stop` — switch the fans off, so indoor CO₂ climbs into the headache/drowsiness
-  range (the gauge walks from green into red, and a `CO2_HIGH` flag raises);
-- `mvhr-overspeed` — peg the fans past their rating (`FAN_OVERSPEED`): noise, wear, and in
-  winter the extra airflow throws away heat;
-- `mvhr-frost-off` — disable the exchanger's frost protection, so in a cold snap the core
-  ices up, heat recovery collapses and airflow blocks (`FROST_RISK`).
+- `mvhr-stop` — switch the fans off, so indoor CO₂ climbs into the headache/drowsiness range (the gauge walks from green into red, and a `CO2_HIGH` flag raises);
+- `mvhr-overspeed` — peg the fans past their rating (`FAN_OVERSPEED`): noise, wear, and in winter the extra airflow throws away heat;
+- `mvhr-frost-off` — disable the exchanger's frost protection, so in a cold snap the core ices up, heat recovery collapses and airflow blocks (`FROST_RISK`).
 
 ### Water pump (VFD)
 
-Pressure-boost sets, circulation pumps and borehole pumps run on **variable-frequency
-drives** (Grundfos, Wilo, Danfoss, …) that are overwhelmingly Modbus-controlled. The drive
-holds a pressure setpoint by varying the motor frequency; it protects the motor with a
-frequency ceiling and a minimum run time (anti-short-cycle). The HMI shows delivered
-pressure on a gauge alongside frequency, flow and motor current.
+Pressure-boost sets, circulation pumps and borehole pumps run on **variable-frequency drives** (Grundfos, Wilo, Danfoss, ...) that are overwhelmingly Modbus-controlled.
+The drive holds a pressure setpoint by varying the motor frequency; it protects the motor with a frequency ceiling and a minimum run time (anti-short-cycle).
+The HMI shows delivered pressure on a gauge alongside frequency, flow and motor current.
 
 Over unauthenticated Modbus the attacker can:
 
-- `vfd-overpressure` — lift the frequency ceiling past the motor's rating and force full
-  speed, dead-heading the pump against a closed system: pressure climbs past the relief
-  point (the gauge goes red, `OVERPRESSURE`/`DEADHEAD` raise) — real plumbing bursts;
-- `vfd-shortcycle` — zero the minimum run time, so the pressure controller hammers the
-  motor on and off (`SHORT_CYCLE`): the drive and motor wear out fast;
+- `vfd-overpressure` — lift the frequency ceiling past the motor's rating and force full speed, dead-heading the pump against a closed system: pressure climbs past the relief point (the gauge goes red, `OVERPRESSURE`/`DEADHEAD` raise) — real plumbing bursts;
+- `vfd-shortcycle` — zero the minimum run time, so the pressure controller hammers the motor on and off (`SHORT_CYCLE`): the drive and motor wear out fast;
 - `vfd-stop` — stop the pump outright, cutting the water supply.
 
 ### Backup power (UPS)
 
-The UPS is what keeps the home network, the NVR, a small server and the heating controls
-alive through a power cut — and rack and building units (APC, Eaton, Riello, Vertiv) are
-routinely managed over Modbus. The HMI shows battery charge and load on gauges, the
-operating status, and the estimated runtime.
+The UPS is what keeps the home network, the NVR, a small server and the heating controls alive through a power cut — and rack and building units (APC, Eaton, Riello, Vertiv) are routinely managed over Modbus. The HMI shows battery charge and load on gauges, the operating status, and the estimated runtime.
 
 Over unauthenticated Modbus the attacker can:
 
-- `ups-kill` — open the output relay, cutting power to everything behind the UPS
-  *immediately*, mains or no mains (`OUTPUT_OFF`);
-- `ups-drain` — disable the charger and hold a battery self-test, so the UPS runs the load
-  off its battery and never refills it (`ON_BATTERY`/`CHARGER_OFF` → `LOW_BATTERY`): the
-  battery empties and the *next* real outage drops the load with no warning;
-- `ups-silence` — mute the audible alarm, so the on-battery and low-battery conditions
-  above make no sound to anyone standing by the rack.
+- `ups-kill` — open the output relay, cutting power to everything behind the UPS *immediately*, mains or no mains (`OUTPUT_OFF`);
+- `ups-drain` — disable the charger and hold a battery self-test, so the UPS runs the load off its battery and never refills it (`ON_BATTERY`/`CHARGER_OFF` → `LOW_BATTERY`): the battery empties and the *next* real outage drops the load with no warning;
+- `ups-silence` — mute the audible alarm, so the on-battery and low-battery conditions above make no sound to anyone standing by the rack.
 
 ---
 
@@ -218,8 +173,7 @@ Over unauthenticated Modbus the attacker can:
 
 ## Quickstart (Docker — recommended)
 
-This is the best way to *see the point*, because the networks are segmented the way a
-real plant should be.
+This is the best way to *see the point*, because the networks are segmented the way a real plant should be.
 
 ### 1. The secure way (attacker is locked out)
 
@@ -227,8 +181,7 @@ real plant should be.
 docker compose up --build
 ```
 
-Open **[http://localhost:8000](http://localhost:8000)** — you'll see live power-flow graphs and the control
-panel. Now try to attack the PLC:
+Open **[http://localhost:8000](http://localhost:8000)** — you'll see live power-flow graphs and the control panel. Now try to attack the PLC:
 
 ```bash
 docker compose run --rm attacker pwn-attacker --host plc --port 502 recon
@@ -239,8 +192,7 @@ This is network segmentation doing its job.
 
 ### 2. The dangerous way (Modbus exposed)
 
-Apply the overlay, which attaches the PLC to the attacker's network and publishes
-port `502` — i.e. "we put Modbus on the internet":
+Apply the overlay, which attaches the PLC to the attacker's network and publishes port `502` — i.e. "we put Modbus on the internet":
 
 ```bash
 docker compose -f docker-compose.yml -f docker-compose.exposed.yml up --build
@@ -318,9 +270,7 @@ uv run pwn-gateway    # ICS gateway on :8001
 uv run pwn-hmi        # dashboard on http://localhost:8000
 ```
 
-Then attack the (locally exposed) PLCs — the attacker defaults to the right port per
-scenario (`5020` for solar, `5021` for `hp-*`, `5022` for `meter-*`, `5023` for `mvhr-*`,
-`5024` for `vfd-*`, `5025` for `ups-*`):
+Then attack the (locally exposed) PLCs — the attacker defaults to the right port per scenario (`5020` for solar, `5021` for `hp-*`, `5022` for `meter-*`, `5023` for `mvhr-*`, `5024` for `vfd-*`, `5025` for `ups-*`):
 
 ```bash
 uv run pwn-attacker recon           # solar
@@ -349,53 +299,34 @@ uv run pwn-attacker ups-kill        # cut the protected load
 uv run pwn-attacker ups-restore
 ```
 
-Configuration is environment-driven; see [`.env.example`](.env.example). To use it:
-`uv run --env-file .env pwn-plc`.
+Configuration is environment-driven; see [`.env.example`](.env.example). To use it: `uv run --env-file .env pwn-plc`.
 
 ---
 
 ## The lesson
 
-A control system usually has three honest layers: field devices (the PLC), a gateway,
-and an operator HMI. The HMI is how a human is *supposed* to change a setpoint. The
-critical realization this lab delivers:
+A control system usually has three honest layers: field devices (the PLC), a gateway, and an operator HMI.
+The HMI is how a human is *supposed* to change a setpoint.
+The critical realization this lab delivers:
 
 > The PLC cannot tell the difference between the HMI and the attacker. A Modbus write
 > is a Modbus write. There is no identity on the wire to check.
 
-So the moment that Modbus port is reachable from an untrusted network, the attacker has
-exactly the same power over the plant as the operator — and more, because they aren't
-bound by the HMI's input validation. They can:
+So the moment that Modbus port is reachable from an untrusted network, the attacker has exactly the same power over the plant as the operator — and more, because they aren't bound by the HMI's input validation.
+They can:
 
-- **read everything** (telemetry, serials, configuration) — a confidentiality breach
-  and a targeting aid,
-- **stop generation** instantly (kill-switch / throttle) — an availability attack that,
-  at fleet scale, is a grid-stability problem,
-- **rewrite safety setpoints** — turning the device's *own* protections into a weapon,
-  or disabling them entirely. On the heat pump that is not just lost generation: forcing
-  the heating off in winter risks frozen pipes, driving the hot-water setpoint up scalds
-  at the tap, and dropping it (or disabling the Legionella cycle) leaves the tank in the
-  bacterial growth range — safety-of-life consequences, over the same unauthenticated wire.
+- **read everything** (telemetry, serials, configuration) — a confidentiality breach and a targeting aid,
+- **stop generation** instantly (kill-switch / throttle) — an availability attack that, at fleet scale, is a grid-stability problem,
+- **rewrite safety setpoints** — turning the device's *own* protections into a weapon, or disabling them entirely. On the heat pump that is not just lost generation: forcing the heating off in winter risks frozen pipes, driving the hot-water setpoint up scalds at the tap, and dropping it (or disabling the Legionella cycle) leaves the tank in the bacterial growth range — safety-of-life consequences, over the same unauthenticated wire.
 
 ### What actually protects you
 
-- **Never expose Modbus to the internet.** Not behind a port-forward, not "just for
-  monitoring." Check your perimeter; search engines like Shodan already index exposed
-  `502`.
-- **Segment the network.** Field devices belong on an isolated network reachable only
-  by their gateway — exactly the `field_net` in the secure compose file.
+- **Never expose Modbus to the internet.** Not behind a port-forward, not "just for monitoring." Check your perimeter; search engines like Shodan already index exposed `502`.
+- **Segment the network.** Field devices belong on an isolated network reachable only by their gateway — exactly the `field_net` in the secure compose file.
 - **Put access behind a VPN / jump host** with real authentication.
-- **Make the gateway read-only** where you only need monitoring; terminate control at a
-  component that *does* authenticate.
-- **Use authenticated transports** where available (e.g. Modbus/TCP Security — TLS with
-  client certs, per IEC/the Modbus Organization), or tunnel over mTLS.
-- **Defense in depth on the device:** the PLCs here have a `SAFETY_CLAMP` flag
-  (`SAFETY_CLAMP=1`) that makes them reject out-of-range setpoints — the heat pump, for
-  instance, clamps the hot-water setpoint back to a safe band and restores the compressor
-  dwell and protections. It helps — but notice
-  it does nothing for confidentiality or the kill-switch, because the protocol itself is
-  still unauthenticated. There is no substitute for keeping the port off hostile
-  networks.
+- **Make the gateway read-only** where you only need monitoring; terminate control at a component that *does* authenticate.
+- **Use authenticated transports** where available (e.g. Modbus/TCP Security — TLS with client certs, per IEC/the Modbus Organization), or tunnel over mTLS.
+- **Defense in depth on the device:** the PLCs here have a `SAFETY_CLAMP` flag (`SAFETY_CLAMP=1`) that makes them reject out-of-range setpoints — the heat pump, for instance, clamps the hot-water setpoint back to a safe band and restores the compressor dwell and protections. It helps — but notice it does nothing for confidentiality or the kill-switch, because the protocol itself is still unauthenticated. There is no substitute for keeping the port off hostile networks.
 
 ---
 
@@ -425,5 +356,4 @@ src/pwn_modbus/
 
 ## License
 
-[MIT](LICENSE) — provided for education and authorized security testing only. See the
-ethics note at the top.
+[MIT](LICENSE) — provided for education and authorized security testing only. See the ethics note at the top.
