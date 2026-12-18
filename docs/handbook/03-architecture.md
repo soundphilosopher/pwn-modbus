@@ -29,17 +29,14 @@ The full component table (with the tech behind each) is in the
 
 ## Diagram
 
-<!-- Replace with the dark/light Excalidraw pair once rendered (see docs/README.md#diagrams):
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../assets/architecture.dark.svg">
-  <img alt="Lab architecture: field devices behind a gateway, HMI on a separate net, attacker reaching in only via the exposed overlay" src="../assets/architecture.light.svg">
+  <img alt="Lab architecture: six field-device PLCs on an internal field_net behind the ICS gateway, the HMI and browser on control_net, and the attacker on exposed_net reaching the PLCs only via the exposed overlay" src="../assets/architecture.light.svg">
 </picture>
--->
 
-![Lab architecture](../assets/architecture.svg)
-
-The editable Excalidraw source is [`docs/assets/architecture.excalidraw`](../assets/architecture.excalidraw);
-see [the diagram convention](../README.md#diagrams) for rendering it to a dark/light pair.
+The editable Excalidraw source is [`docs/assets/architecture.excalidraw`](../assets/architecture.excalidraw),
+rendered to the dark/light pair by [`tools/diagrams/svgrender.py`](../../tools/diagrams/svgrender.py);
+see [the diagram convention](../README.md#diagrams).
 
 ## Network topology
 

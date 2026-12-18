@@ -24,15 +24,29 @@ Edit the spec in `gen.py` (declarative boxes/arrows) and re-run, **or** open the
 
 ## 2. Render to the dark/light SVG pair
 
-Two ways — pick one:
+Three ways — pick one:
 
-**A. From the Excalidraw app (simplest).**
+**A. Scripted, no browser (`svgrender.py`) — the default.**
+Pure Python, no dependencies, no network. It reads the scene JSON and emits themed
+light/dark SVGs directly, so it runs anywhere Python does:
+
+```bash
+python tools/diagrams/svgrender.py   # writes <name>.light.svg + <name>.dark.svg
+```
+
+This is how the committed pair was produced. It supports the element subset these diagrams
+use (rounded/dashed rectangles, straight arrows, single/multi-line text) and re-tints every
+colour per theme — see the `THEMES` map in the script to adjust the palette. If you add
+Excalidraw features it doesn't support (freedraw, images, bound-text containers), extend it
+or use path **B**/**C**.
+
+**B. From the Excalidraw app.**
 Open the `.excalidraw`, then **File → Export image → SVG** with **"Embed scene" ON**
 (so the SVG stays re-editable). Export once in light theme → `<name>.light.svg`, toggle dark
 mode and export again → `<name>.dark.svg`.
 
-**B. Scripted (`render.mjs`).**
-Needs Node, `puppeteer`, and a Chrome. From the repo root:
+**C. Scripted via Excalidraw's own exporter (`render.mjs`).**
+Highest fidelity (Excalidraw renders it), but needs Node, `puppeteer`, and a Chrome:
 
 ```bash
 npm i -D puppeteer          # or have puppeteer/Chrome available
@@ -42,7 +56,7 @@ node tools/diagrams/render.mjs
 It loads `@excalidraw/utils` in a headless page and writes both SVGs per source.
 
 > Note: `render.mjs` drives a headless browser and fetches `@excalidraw/utils` from a CDN.
-> Some sandboxes block that; if so, use path **A**.
+> Some sandboxes block that; if so, use path **A** (no browser) or **B**.
 
 ## 3. Reference it in Markdown
 
