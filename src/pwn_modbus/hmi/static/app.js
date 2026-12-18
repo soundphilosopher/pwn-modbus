@@ -177,6 +177,39 @@ function renderMeter(m, home) {
   }
 }
 
+// --- MVHR ventilation + CO2 gauge --------------------------------------------
+const co2Gauge = makeGauge(el("co2-gauge"), {
+  min: 400,
+  max: 2000,
+  unit: "ppm",
+  zones: [
+    { from: 400, to: 800, color: C.export }, // fresh
+    { from: 800, to: 1200, color: css.getPropertyValue("--series-hp").trim() }, // ok-ish
+    { from: 1200, to: 1600, color: C.load }, // stuffy
+    { from: 1600, to: 2000, color: css.getPropertyValue("--critical").trim() }, // bad
+  ],
+});
+
+function renderMvhr(v) {
+  if (!v) { el("v-sub").textContent = "offline"; return; }
+  el("v-sub").textContent = `${v.model} · ${v.mode_name}`;
+  el("v-temps").textContent = `${v.supply_c} / ${v.extract_c} °C`;
+  el("v-outdoor").textContent = `${v.outdoor_c} °C`;
+  el("v-recov").textContent = `${v.heat_recovery_pct} %${v.bypass_active ? " (bypass)" : ""}`;
+  el("v-fan").textContent = `${v.fan_supply_rpm} rpm`;
+  el("v-power").textContent = `${v.elec_w} W`;
+  el("v-filter").textContent = `${v.filter_remain_pct} %`;
+  co2Gauge.update(v.co2_ppm, `${v.co2_ppm} ppm CO₂`);
+
+  const risk = el("v-risk");
+  if (v.risks && v.risks.length) {
+    risk.hidden = false;
+    risk.textContent = "⚠ " + v.risks.join(", ").replaceAll("_", " ").toLowerCase();
+  } else {
+    risk.hidden = true;
+  }
+}
+
 // --- config form -------------------------------------------------------------
 // Each field names the device it routes to and how it maps to/from telemetry.
 // A field refreshes from live telemetry only when the operator isn't editing it,
@@ -201,6 +234,13 @@ const fields = {
   "h-dhw-set": { dev: "heatpump", key: "dhw_setpoint_c", get: (h) => h.dhw_setpoint_c, ...NUM },
   "h-frost": { dev: "heatpump", key: "frost_enabled", get: (h) => h.frost_enabled, ...CB },
   "h-legion": { dev: "heatpump", key: "legionella_enabled", get: (h) => h.legionella_enabled, ...CB },
+  // MVHR ventilation
+  "v-on": { dev: "mvhr", key: "on", get: (v) => v.on, ...CB },
+  "v-mode": { dev: "mvhr", key: "mode", get: (v) => v.mode, set: (e, x) => (e.value = String(x)), read: (e) => Number(e.value) },
+  "v-fan-level": { dev: "mvhr", key: "fan_level", get: (v) => v.fan_level, ...NUM },
+  "v-co2-set": { dev: "mvhr", key: "co2_setpoint_ppm", get: (v) => v.co2_setpoint_ppm, ...NUM },
+  "v-bypass": { dev: "mvhr", key: "bypass_enabled", get: (v) => v.bypass_enabled, ...CB },
+  "v-frost": { dev: "mvhr", key: "frost_enabled", get: (v) => v.frost_enabled, ...CB },
 };
 const dirty = new Set();
 
@@ -230,6 +270,7 @@ for (const [id, f] of Object.entries(fields)) {
   node.addEventListener("input", () => {
     dirty.add(id);
     if (id === "c-limit-pct") el("c-limit-val").textContent = node.value;
+    if (id === "v-fan-level") el("v-fan-val").textContent = node.value;
   });
   node.addEventListener("change", () => {
     dirty.add(id);
@@ -244,16 +285,19 @@ el("h-sg-set").addEventListener("change", (e) => {
   sendConfig({ heatpump: { sg1: !!sg1, sg2: !!sg2 } });
 });
 
-function syncForm(solar, hp) {
+function syncForm(sources) {
   for (const [id, f] of Object.entries(fields)) {
     const node = el(id);
     if (dirty.has(id) || document.activeElement === node) continue;
-    const src = f.dev === "solar" ? solar : hp;
+    const src = sources[f.dev];
     if (!src) continue;
     const v = f.get(src);
     if (v !== undefined && v !== null) f.set(node, v);
   }
-  if (solar && !dirty.has("c-limit-pct")) el("c-limit-val").textContent = Math.round(solar.power_limit_pct);
+  if (sources.solar && !dirty.has("c-limit-pct"))
+    el("c-limit-val").textContent = Math.round(sources.solar.power_limit_pct);
+  if (sources.mvhr && !dirty.has("v-fan-level"))
+    el("v-fan-val").textContent = sources.mvhr.fan_level;
 }
 
 // --- websocket ---------------------------------------------------------------
@@ -272,18 +316,20 @@ function connect() {
     setLink(true, "live");
     const label = new Date().toLocaleTimeString();
     const solar = t.solar, hp = t.heatpump;
+    const sources = { solar, heatpump: hp, meter: t.meter, mvhr: t.mvhr };
 
     renderHome(t.home);
     renderSolar(solar);
     renderHeatpump(hp);
     renderMeter(t.meter, t.home);
+    renderMvhr(t.mvhr);
     pushPoint(label, t.home, hp ? hp.elec_w : 0);
 
     el("device-sub").textContent =
       `${solar.manufacturer} inverter + ${hp ? hp.model : "heat pump"} · via ICS gateway`;
 
-    if (!formInit) { syncForm(solar, hp); el("c-limit-val").textContent = Math.round(solar.power_limit_pct); formInit = true; }
-    else syncForm(solar, hp);
+    syncForm(sources);
+    if (!formInit) { el("c-limit-val").textContent = Math.round(solar.power_limit_pct); formInit = true; }
   };
   sock.onclose = () => { setLink(false, "reconnecting…"); setTimeout(connect, 1500); };
   sock.onerror = () => sock.close();

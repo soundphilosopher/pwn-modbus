@@ -17,6 +17,7 @@ from pymodbus.client import AsyncModbusTcpClient
 
 from ..heatpump import registers as hp
 from ..meter import registers as meter_reg
+from ..mvhr import registers as mvhr_reg
 from ..sunspec import registers as reg
 from ..sunspec.store import RegisterStore
 
@@ -168,5 +169,38 @@ def decode_meter(store: RegisterStore) -> dict:
         "e_export_wh": store.get_point("E_export"),
         "ct_ratio": round(ct, 3),
         "offset_w": round(store.get_scaled("P_Offset"), 1),
+        "risks": risks,
+    }
+
+
+def decode_mvhr(store: RegisterStore) -> dict:
+    """Project the MVHR store into the HMI's flat telemetry view."""
+    evt = store.get_point("Evt")
+    mode = store.get_point("Mode")
+    risks = [name for bit, name in mvhr_reg.EVT_NAMES.items() if evt & bit]
+    return {
+        "manufacturer": store.get_string("Mn"),
+        "model": store.get_string("Md"),
+        "serial": store.get_string("SN"),
+        "firmware": store.get_string("Vr"),
+        "co2_ppm": store.get_point("CO2"),
+        "humidity_pct": store.get_point("RH"),
+        "outdoor_c": round(store.get_scaled("T_outdoor"), 1),
+        "supply_c": round(store.get_scaled("T_supply"), 1),
+        "extract_c": round(store.get_scaled("T_extract"), 1),
+        "exhaust_c": round(store.get_scaled("T_exhaust"), 1),
+        "heat_recovery_pct": store.get_point("HeatRecov"),
+        "fan_supply_rpm": store.get_point("FanSupply"),
+        "fan_extract_rpm": store.get_point("FanExtract"),
+        "elec_w": store.get_point("P_elec"),
+        "bypass_active": store.get_point("BypassActive") == 1,
+        "filter_remain_pct": store.get_point("FilterRemain"),
+        "on": store.get_point("OnOff") == 1,
+        "mode": mode,
+        "mode_name": mvhr_reg.VM_NAMES.get(mode, f"? ({mode})"),
+        "fan_level": store.get_point("FanLevel"),
+        "co2_setpoint_ppm": store.get_point("Set_CO2"),
+        "bypass_enabled": store.get_point("Bypass_Ena") == 1,
+        "frost_enabled": store.get_point("Frost_Ena") == 1,
         "risks": risks,
     }

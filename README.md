@@ -33,13 +33,12 @@ manager is soaking PV surplus into the hot-water tank.*
 | **Solar PLC** | A fake solar inverter: a Modbus/TCP server exposing a realistic **SunSpec** register map, driven by a solar-day physics simulation. No auth, by design. | `pymodbus` |
 | **Heat-pump PLC** | A fake air-to-water heat pump: a Modbus/TCP server with a vendor-style register map (flow/return/DHW/room temps, compressor, COP, **SG Ready**, frost & Legionella protection), driven by a thermal simulation. | `pymodbus` |
 | **Energy meter PLC** | A fake grid-connection meter: a Modbus/TCP server with a vendor-style map (per-phase voltage, frequency, signed import/export power, energy totals) and a writable **CT ratio / offset** calibration — the classic metering attack surface. | `pymodbus` |
+| **MVHR PLC** | A fake ventilation unit (mechanical ventilation with heat recovery): supply/extract/outdoor/exhaust temps, indoor **CO₂** and humidity, fan speeds, heat-recovery %, summer bypass and filter status, with writable fan level, mode, CO₂ target and exchanger frost protection. | `pymodbus` |
 | **Gateway (ICS)** | Polls all three PLCs over Modbus, decodes them into clean JSON with a combined home-energy summary, translates config back into Modbus writes, runs the **home-energy manager (HEMS)** that drives SG Ready from the meter's PV surplus, and cross-checks the meter against the inverter to flag tampering. | `FastAPI` |
 | **HMI** | A dark SCADA-style web dashboard: live home power-flow graph, solar-inverter and heat-pump panels with controls, and a grid-meter panel with an import/export gauge and a tamper warning. | `FastAPI` + WebSocket + `Chart.js` |
 | **Attacker** | A CLI of unauthenticated Modbus attacks against every PLC: recon, full read, kill-switch/throttle/over-voltage (solar), freeze/scald/Legionella/disable-protection/compressor-abuse (heat pump), and meter spoof/overbill/blackout that falsify readings and hijack the HEMS. | `pwntools` + `pymodbus` |
 
 ### Architecture
-
-![Architecture: both PLCs sit on an isolated field_net reachable only through the gateway; the attacker on exposed_net can reach their Modbus ports only when the exposed overlay publishes them, shown as the red dashed paths](docs/architecture.svg)
 
 ```mermaid
 flowchart LR
@@ -49,6 +48,7 @@ flowchart LR
         PLC["Solar inverter PLC<br/>SunSpec · Modbus/TCP :502"]
         HP["Heat pump PLC<br/>SG Ready · Modbus/TCP :502"]
         MT["Energy meter PLC<br/>CT ratio · Modbus/TCP :502"]
+        MV["MVHR PLC<br/>CO2 · Modbus/TCP :502"]
     end
 
     GW["Gateway / ICS<br/>+ energy manager (HEMS)<br/>:8001"]
@@ -64,13 +64,15 @@ flowchart LR
     PLC <-->|Modbus/TCP| GW
     HP <-->|Modbus/TCP| GW
     MT <-->|Modbus/TCP| GW
+    MV <-->|Modbus/TCP| GW
     GW <-->|REST / WebSocket| HMI
     Browser --> HMI
     ATT -. "Modbus/TCP, no auth (exposed overlay only)" .-> PLC
     ATT -. "no auth (exposed overlay only)" .-> HP
     ATT -. "no auth (exposed overlay only)" .-> MT
+    ATT -. "no auth (exposed overlay only)" .-> MV
 
-    linkStyle 5,6,7 stroke:#dc3c3d,stroke-width:2px
+    linkStyle 6,7,8,9 stroke:#dc3c3d,stroke-width:2px
 ```
 
 The gateway is the only component on both `field_net` and `control_net`, so in the
@@ -146,6 +148,22 @@ cross-check the meter against the inverter and the HMI shows a **tamper warning*
 disagree, so the lie is at least *observable* — but the naive HEMS still acts on it, which
 is the point: detection isn't mitigation if nothing is wired to stop on it.
 
+### Ventilation (MVHR)
+
+Comfort ventilation is a safety system too. The heat-recovery unit (Zehnder, Helios,
+Vallox, Brink, …) balances indoor air: it tracks **CO₂** and runs the fans to keep it down,
+while a heat exchanger recovers warmth from the stale air it throws out. The HMI shows the
+live CO₂ on a gauge and the air temperatures across the exchanger.
+
+Over unauthenticated Modbus the attacker can:
+
+- `mvhr-stop` — switch the fans off, so indoor CO₂ climbs into the headache/drowsiness
+  range (the gauge walks from green into red, and a `CO2_HIGH` flag raises);
+- `mvhr-overspeed` — peg the fans past their rating (`FAN_OVERSPEED`): noise, wear, and in
+  winter the extra airflow throws away heat;
+- `mvhr-frost-off` — disable the exchanger's frost protection, so in a cold snap the core
+  ices up, heat recovery collapses and airflow blocks (`FROST_RISK`).
+
 ---
 
 ## Requirements
@@ -214,6 +232,13 @@ $C --host meter --port 502 meter-spoof            # fake export → HEMS boosts 
 $C --host meter --port 502 meter-overbill         # corrupt CT ratio → metering fraud
 $C --host meter --port 502 meter-blackout         # report ~0 → hide real export
 $C --host meter --port 502 meter-restore          # reset the meter calibration
+
+# MVHR ventilation (--host mvhr --port 502)
+$C --host mvhr --port 502 mvhr-dump               # reads the unit, no auth
+$C --host mvhr --port 502 mvhr-stop               # fans off → indoor CO₂ climbs
+$C --host mvhr --port 502 mvhr-overspeed          # fans past their rating → FAN_OVERSPEED
+$C --host mvhr --port 502 mvhr-frost-off          # disable exchanger frost protection
+$C --host mvhr --port 502 mvhr-restore            # reset to safe defaults
 ```
 
 Every one of those took no password, no key, no exploit — just a TCP connection.
@@ -229,6 +254,7 @@ uv sync
 uv run pwn-plc        # solar inverter on 127.0.0.1:5020
 uv run pwn-heatpump   # heat pump on 127.0.0.1:5021
 uv run pwn-meter      # grid meter on 127.0.0.1:5022
+uv run pwn-mvhr       # ventilation on 127.0.0.1:5023
 uv run pwn-gateway    # ICS gateway on :8001
 uv run pwn-hmi        # dashboard on http://localhost:8000
 ```
@@ -317,9 +343,10 @@ src/pwn_modbus/
   plc/            # solar-inverter server, solar-day simulation, control/safety policy
   heatpump/       # heat-pump server, thermal simulation, SG Ready + protection policy
   meter/          # grid-meter server + simulation (writable CT ratio / offset)
+  mvhr/           # ventilation server + CO2/heat-recovery simulation + control policy
   gateway/        # Modbus client for every device + FastAPI REST + the HEMS loop
   hmi/            # FastAPI + WebSocket + Chart.js smart-home dashboard (+ SVG gauges)
-  attacker/       # recon (pwntools) + solar, heat-pump and meter scenarios (pymodbus)
+  attacker/       # recon (pwntools) + solar, heat-pump, meter and MVHR scenarios (pymodbus)
 ```
 
 ## License

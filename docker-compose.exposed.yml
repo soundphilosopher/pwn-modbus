@@ -21,6 +21,11 @@
 #   docker compose -f docker-compose.yml -f docker-compose.exposed.yml \
 #       run --rm attacker pwn-attacker --host meter --port 502 meter-spoof
 #   ... meter-dump / meter-overbill / meter-blackout / meter-restore
+#
+# And the MVHR ventilation unit (host port 5023 -> container 502):
+#   docker compose -f docker-compose.yml -f docker-compose.exposed.yml \
+#       run --rm attacker pwn-attacker --host mvhr --port 502 mvhr-stop
+#   ... mvhr-dump / mvhr-overspeed / mvhr-frost-off / mvhr-restore
 
 services:
   plc:
@@ -40,6 +45,13 @@ services:
   meter:
     ports:
       - "5022:502"         # energy-meter Modbus reachable from the host
+    networks:
+      - field_net
+      - exposed_net        # ... and from the attacker's network
+
+  mvhr:
+    ports:
+      - "5023:502"         # MVHR Modbus reachable from the host
     networks:
       - field_net
       - exposed_net        # ... and from the attacker's network

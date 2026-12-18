@@ -160,6 +160,62 @@
       </section>
     </div>
 
+    <!-- MVHR ventilation -->
+    <div class="layout">
+      <section class="panel">
+        <h2>Ventilation (MVHR) <span class="hint" id="v-sub">—</span></h2>
+        <div class="warn-banner" id="v-risk" hidden></div>
+        <div class="gauge-wrap"><svg id="co2-gauge"></svg></div>
+        <div class="stats">
+          <div class="stat"><div class="k">Supply / extract</div><div class="v" id="v-temps" style="font-size:16px">—</div></div>
+          <div class="stat"><div class="k">Outdoor</div><div class="v" id="v-outdoor">—</div></div>
+          <div class="stat"><div class="k">Heat recovery</div><div class="v" id="v-recov">—</div></div>
+          <div class="stat"><div class="k">Fans</div><div class="v" id="v-fan" style="font-size:16px">—</div></div>
+          <div class="stat"><div class="k">Fan power</div><div class="v" id="v-power">—</div></div>
+          <div class="stat"><div class="k">Filter</div><div class="v" id="v-filter">—</div></div>
+        </div>
+      </section>
+      <section class="panel">
+        <h2>Ventilation control <span class="hint">changes send to the PLC live</span></h2>
+        <div class="field">
+          <div class="row between">
+            <label style="margin:0">Ventilation on</label>
+            <label class="switch"><input type="checkbox" id="v-on"><span class="slider"></span></label>
+          </div>
+        </div>
+        <div class="field">
+          <label>Mode</label>
+          <select id="v-mode">
+            <option value="0">Auto (CO₂ demand)</option>
+            <option value="1">Manual</option>
+            <option value="2">Boost</option>
+            <option value="3">Away</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Fan level <span class="readout"><span id="v-fan-val">50</span>%</span></label>
+          <input type="range" id="v-fan-level" min="0" max="100" value="50">
+        </div>
+        <div class="field">
+          <label>CO₂ boost threshold (ppm)</label>
+          <input type="number" id="v-co2-set" step="50">
+        </div>
+        <div class="subhead">Safety protections</div>
+        <div class="field">
+          <div class="row between">
+            <label style="margin:0">Summer bypass</label>
+            <label class="switch"><input type="checkbox" id="v-bypass"><span class="slider"></span></label>
+          </div>
+        </div>
+        <div class="field">
+          <div class="row between">
+            <label style="margin:0">Exchanger frost protection</label>
+            <label class="switch"><input type="checkbox" id="v-frost"><span class="slider"></span></label>
+          </div>
+        </div>
+      </section>
+    </div>
+
     <!-- Grid meter -->
     <div class="layout">
       <section class="panel">

@@ -67,10 +67,19 @@ METER_PORT = _int("METER_PORT", 5022)  # 502 in its container; 5022 locally
 METER_UNIT_ID = _int("METER_UNIT_ID", 1)
 METER_BASE_LOAD_W = _float("METER_BASE_LOAD_W", 1500.0)  # household base load at the meter
 
+# --- MVHR ventilation (a fourth simulated PLC) -----------------------------------
+MVHR_BIND = _str("MVHR_BIND", "0.0.0.0")
+MVHR_PORT = _int("MVHR_PORT", 5023)  # 502 in its container; 5023 locally
+MVHR_UNIT_ID = _int("MVHR_UNIT_ID", 1)
+MVHR_CO2_GEN_PPM_S = _float("MVHR_CO2_GEN_PPM_S", 2.5)  # occupant CO2 generation (compressed)
+MVHR_VENT_K = _float("MVHR_VENT_K", 0.015)  # ventilation removal constant at full fans
+MVHR_FAN_MAX_W = _float("MVHR_FAN_MAX_W", 200.0)  # fan power at 100%
+
 # --- Gateway (ICS: Modbus client -> clean REST/JSON) -----------------------------
 PLC_HOST = _str("PLC_HOST", "127.0.0.1")
 HEATPUMP_HOST = _str("HEATPUMP_HOST", "127.0.0.1")
 METER_HOST = _str("METER_HOST", "127.0.0.1")
+MVHR_HOST = _str("MVHR_HOST", "127.0.0.1")
 
 # Home energy manager: when PV surplus exceeds the threshold, nudge the heat pump
 # into SG Ready "encouraged" so it soaks the surplus into the hot-water tank.

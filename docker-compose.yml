@@ -1,6 +1,6 @@
 # SECURE topology (the way an ICS network *should* be segmented).
 #
-#   field_net   (internal)  : PLCs (solar, heat pump, meter) <-> Gateway only. No route off it.
+#   field_net   (internal)  : PLCs (solar, heat pump, meter, MVHR) <-> Gateway only.
 #   control_net             : Gateway <-> HMI.
 #   exposed_net             : where the attacker lives. The PLCs are NOT on it.
 #
@@ -39,6 +39,14 @@ services:
     networks:
       - field_net
 
+  mvhr:
+    build: .
+    command: pwn-mvhr
+    environment:
+      MVHR_PORT: "502"
+    networks:
+      - field_net
+
   gateway:
     build: .
     command: pwn-gateway
@@ -49,11 +57,14 @@ services:
       HEATPUMP_PORT: "502"
       METER_HOST: meter
       METER_PORT: "502"
+      MVHR_HOST: mvhr
+      MVHR_PORT: "502"
       GATEWAY_PORT: "8001"
     depends_on:
       - plc
       - heatpump
       - meter
+      - mvhr
     networks:
       - field_net
       - control_net
@@ -82,6 +93,8 @@ services:
       HEATPUMP_PORT: "502"
       METER_HOST: meter
       METER_PORT: "502"
+      MVHR_HOST: mvhr
+      MVHR_PORT: "502"
     networks:
       - exposed_net
 

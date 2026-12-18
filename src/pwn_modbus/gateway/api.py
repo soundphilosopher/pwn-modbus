@@ -26,8 +26,15 @@ from pydantic import BaseModel, Field
 from .. import config
 from ..heatpump import registers as hp
 from ..meter import registers as meter_reg
+from ..mvhr import registers as mvhr_reg
 from ..sunspec import registers as solar_reg
-from .modbus_client import DeviceLink, decode_heatpump, decode_meter, decode_solar
+from .modbus_client import (
+    DeviceLink,
+    decode_heatpump,
+    decode_meter,
+    decode_mvhr,
+    decode_solar,
+)
 
 log = logging.getLogger("pwn_modbus.gateway")
 
@@ -59,10 +66,20 @@ class MeterConfig(BaseModel):
     ct_ratio: float | None = Field(default=None, ge=0, le=60)
 
 
+class MvhrConfig(BaseModel):
+    on: bool | None = None
+    mode: int | None = Field(default=None, ge=0, le=3)
+    fan_level: int | None = Field(default=None, ge=0, le=255)
+    co2_setpoint_ppm: int | None = Field(default=None, ge=400, le=5000)
+    bypass_enabled: bool | None = None
+    frost_enabled: bool | None = None
+
+
 class ConfigRequest(BaseModel):
     solar: SolarConfig | None = None
     heatpump: HeatPumpConfig | None = None
     meter: MeterConfig | None = None
+    mvhr: MvhrConfig | None = None
 
 
 class _State:
@@ -143,10 +160,17 @@ async def _poll_loop(links: dict[str, DeviceLink]) -> None:
             except Exception as exc:  # noqa: BLE001 - heat pump optional / may be down
                 log.warning("heat pump poll failed: %s", exc)
 
+            mvhr = None
+            try:
+                mvhr = decode_mvhr(await links["mvhr"].read_store())
+            except Exception as exc:  # noqa: BLE001 - mvhr optional / may be down
+                log.warning("mvhr poll failed: %s", exc)
+
             state.telemetry = {
                 "solar": solar,
                 "heatpump": heatpump,
                 "meter": meter,
+                "mvhr": mvhr,
                 "home": _home_summary(solar, heatpump, meter),
             }
             state.error = None
@@ -164,17 +188,20 @@ async def lifespan(app: FastAPI):
             config.HEATPUMP_HOST, config.HEATPUMP_PORT, config.HEATPUMP_UNIT_ID, hp
         ),
         "meter": DeviceLink(config.METER_HOST, config.METER_PORT, config.METER_UNIT_ID, meter_reg),
+        "mvhr": DeviceLink(config.MVHR_HOST, config.MVHR_PORT, config.MVHR_UNIT_ID, mvhr_reg),
     }
     app.state.links = links
     task = asyncio.create_task(_poll_loop(links))
     log.info(
-        "gateway polling solar@%s:%d, heatpump@%s:%d, meter@%s:%d",
+        "gateway polling solar@%s:%d, heatpump@%s:%d, meter@%s:%d, mvhr@%s:%d",
         config.PLC_HOST,
         config.PLC_PORT,
         config.HEATPUMP_HOST,
         config.HEATPUMP_PORT,
         config.METER_HOST,
         config.METER_PORT,
+        config.MVHR_HOST,
+        config.MVHR_PORT,
     )
     try:
         yield
@@ -270,6 +297,29 @@ async def _apply_meter(link: DeviceLink, u: MeterConfig) -> list[str]:
     return applied
 
 
+async def _apply_mvhr(link: DeviceLink, u: MvhrConfig) -> list[str]:
+    applied: list[str] = []
+    if u.on is not None:
+        await link.write_raw("OnOff", 1 if u.on else 0)
+        applied.append("on")
+    if u.mode is not None:
+        await link.write_raw("Mode", u.mode)
+        applied.append("mode")
+    if u.fan_level is not None:
+        await link.write_raw("FanLevel", u.fan_level)
+        applied.append("fan_level")
+    if u.co2_setpoint_ppm is not None:
+        await link.write_raw("Set_CO2", u.co2_setpoint_ppm)
+        applied.append("co2_setpoint_ppm")
+    if u.bypass_enabled is not None:
+        await link.write_raw("Bypass_Ena", 1 if u.bypass_enabled else 0)
+        applied.append("bypass_enabled")
+    if u.frost_enabled is not None:
+        await link.write_raw("Frost_Ena", 1 if u.frost_enabled else 0)
+        applied.append("frost_enabled")
+    return applied
+
+
 @app.post("/config")
 async def set_config(req: ConfigRequest) -> dict:
     links: dict[str, DeviceLink] = app.state.links
@@ -281,6 +331,8 @@ async def set_config(req: ConfigRequest) -> dict:
             applied["heatpump"] = await _apply_heatpump(links["heatpump"], req.heatpump)
         if req.meter is not None:
             applied["meter"] = await _apply_meter(links["meter"], req.meter)
+        if req.mvhr is not None:
+            applied["mvhr"] = await _apply_mvhr(links["mvhr"], req.mvhr)
     except OSError as exc:
         raise HTTPException(502, f"Modbus write failed: {exc}") from exc
     return {"applied": applied}
