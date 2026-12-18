@@ -17,12 +17,13 @@ settings **while you watch the HMI react in real time**.
 > against **this lab's own PLC**. Pointing them at any device you do not own and have
 > explicit permission to test is illegal. Don't.
 
-![The pwn-modbus smart-home HMI: a home power-flow graph and energy tiles on top, with solar-inverter and heat-pump panels — live readings and controls — below](docs/hmi.png)
+![The pwn-modbus smart-home HMI: a left navigation (Devices, Monitoring, Device Configuration) beside the Devices home — energy tiles on top and a live status card for every connected device (solar inverter, heat pump, ventilation, water pump, grid meter, UPS) below](docs/hmi.png)
 
-*The operator HMI — a live home power-flow graph (solar generation, total load, export,
-heat-pump draw) with solar-inverter and heat-pump panels whose controls write straight
-through to the PLCs over Modbus. SG Ready here reads "encouraged" because the energy
-manager is soaking PV surplus into the hot-water tank.*
+*The operator HMI — a left navigation splits it into **Devices** (the home overview shown
+here: energy tiles and a live status card per device), **Monitoring** (the home power-flow
+graph plus each device's readouts and gauges) and **Device Configuration** (every device's
+controls, which write straight through to the PLCs over Modbus). The same unauthenticated
+registers are driven by the energy manager — and by anyone else who can reach the wire.*
 
 ---
 

@@ -294,6 +294,100 @@ function renderUps(u) {
   }
 }
 
+// --- Devices home: compact per-device state cards ----------------------------
+function badgeHtml(text, cls) {
+  return `<span class="badge ${cls}"><span class="bdot"></span>${text}</span>`;
+}
+function riskText(risks) {
+  return risks && risks.length ? risks.join(", ").replaceAll("_", " ").toLowerCase() : "";
+}
+function co2Class(ppm) {
+  if (ppm < 800) return "good";
+  if (ppm < 1600) return "warn";
+  return "crit";
+}
+
+function card({ name, offline, badge, metric, sub, warn }) {
+  if (offline) {
+    return `<div class="dev-card offline"><div class="dc-head"><span class="dc-name">${name}</span>` +
+      badgeHtml("offline", "") + `</div><div class="dc-sub">no telemetry</div></div>`;
+  }
+  return `<div class="dev-card"><div class="dc-head"><span class="dc-name">${name}</span>${badge}</div>` +
+    `<div class="dc-metric">${metric}</div><div class="dc-sub">${sub}</div>` +
+    (warn ? `<div class="dc-warn">⚠ ${warn}</div>` : "") + `</div>`;
+}
+
+function renderDevices(t) {
+  const s = t.solar, hp = t.heatpump, m = t.meter, v = t.mvhr, p = t.vfd, u = t.ups, home = t.home;
+  const cards = [];
+
+  cards.push(card({
+    name: "Solar inverter",
+    badge: badgeHtml(s.state_name, SOLAR_STATE_CLASS[s.state_name] || ""),
+    metric: `${fmt(home.pv_w)}<span class="unit">W</span>`,
+    sub: `${s.voltage_v} V · ${s.freq_hz} Hz`,
+  }));
+
+  cards.push(card(hp ? {
+    name: "Heat pump",
+    badge: badgeHtml(hp.compressor_name, COMP_CLASS[hp.compressor_name] || ""),
+    metric: `${hp.room_c}<span class="unit">°C room</span>`,
+    sub: `${hp.mode_name} · ${fmt(hp.elec_w)} W · COP ${hp.cop.toFixed(2)}`,
+    warn: riskText(hp.risks),
+  } : { name: "Heat pump", offline: true }));
+
+  cards.push(card(v ? {
+    name: "Ventilation (MVHR)",
+    badge: badgeHtml(`${v.co2_ppm} ppm`, co2Class(v.co2_ppm)),
+    metric: `${v.co2_ppm}<span class="unit">ppm CO₂</span>`,
+    sub: `${v.mode_name} · ${v.heat_recovery_pct}% recovery`,
+    warn: riskText(v.risks),
+  } : { name: "Ventilation (MVHR)", offline: true }));
+
+  cards.push(card(p ? {
+    name: "Water pump (VFD)",
+    badge: badgeHtml(p.run_state_name, PUMP_STATE_CLASS[p.run_state_name] || ""),
+    metric: `${p.pressure_bar}<span class="unit">bar</span>`,
+    sub: `${p.mode_name} · ${p.freq_hz} Hz · ${p.flow_lpm} L/min`,
+    warn: riskText(p.risks),
+  } : { name: "Water pump (VFD)", offline: true }));
+
+  cards.push(card(m ? (() => {
+    const flow = m.p_total_w >= 0 ? "import" : "export";
+    const implausible = home && home.meter_plausible === false;
+    return {
+      name: "Grid meter",
+      badge: badgeHtml(flow, flow === "export" ? "good" : ""),
+      metric: `${Math.abs(m.p_total_w).toLocaleString()}<span class="unit">W ${flow}</span>`,
+      sub: `${m.voltage_v} V · ${m.freq_hz} Hz`,
+      warn: implausible ? "reading disagrees with the inverter — possible tampering" : riskText(m.risks),
+    };
+  })() : { name: "Grid meter", offline: true }));
+
+  cards.push(card(u ? {
+    name: "UPS",
+    badge: badgeHtml(u.status_name, UPS_STATE_CLASS[u.status_name] || ""),
+    metric: `${u.battery_pct}<span class="unit">% battery</span>`,
+    sub: `${u.load_pct}% load · ${u.runtime_min >= 999 ? "—" : u.runtime_min + " min"} runtime`,
+    warn: riskText(u.risks),
+  } : { name: "UPS", offline: true }));
+
+  el("device-cards").innerHTML = cards.join("");
+}
+
+// --- left navigation ---------------------------------------------------------
+const VIEW_TITLES = { devices: "Devices", monitoring: "Monitoring", config: "Device Configuration" };
+function showView(name) {
+  for (const btn of document.querySelectorAll(".nav-item"))
+    btn.classList.toggle("active", btn.dataset.view === name);
+  for (const node of document.querySelectorAll(".view"))
+    node.hidden = node.id !== `view-${name}`;
+  el("view-title").textContent = VIEW_TITLES[name] || name;
+  if (name === "monitoring") requestAnimationFrame(() => chart.resize());
+}
+for (const btn of document.querySelectorAll(".nav-item"))
+  btn.addEventListener("click", () => showView(btn.dataset.view));
+
 // --- config form -------------------------------------------------------------
 // Each field names the device it routes to and how it maps to/from telemetry.
 // A field refreshes from live telemetry only when the operator isn't editing it,
@@ -416,6 +510,7 @@ function connect() {
     const sources = { solar, heatpump: hp, meter: t.meter, mvhr: t.mvhr, vfd: t.vfd, ups: t.ups };
 
     renderHome(t.home);
+    renderDevices(t);
     renderSolar(solar);
     renderHeatpump(hp);
     renderMeter(t.meter, t.home);
