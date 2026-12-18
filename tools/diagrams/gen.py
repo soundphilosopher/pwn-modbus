@@ -163,9 +163,9 @@ def architecture() -> dict:
         els.append(text(did + "-p", ":502", x + 8, y + 46, size=11, color="#495057", w=40))
 
     # gateway
-    els.append(box("gw", 530, 250, 190, 100, GREEN))
-    els.append(centered_text("gw-t", "ICS gateway", 530, 262, 190, 30))
-    els.append(text("gw-t2", "+ HEMS  :8001", 560, 310, size=12, color="#495057", w=140))
+    els.append(box("gw", 570, 250, 190, 100, GREEN))
+    els.append(centered_text("gw-t", "ICS gateway", 570, 262, 190, 30))
+    els.append(text("gw-t2", "+ HEMS  :8001", 600, 310, size=12, color="#495057", w=140))
 
     # control_net + HMI
     els.append(box("control", 780, 110, 250, 130, "transparent", stroke="#868e96", dashed=True))
@@ -178,27 +178,23 @@ def architecture() -> dict:
     els.append(centered_text("browser-t", "Your browser", 820, 290, 170, 56))
 
     # exposed_net + attacker
-    els.append(box("exposed", 530, 430, 500, 150, "transparent", stroke=REDLINE, dashed=True))
+    els.append(box("exposed", 530, 430, 500, 180, "transparent", stroke=REDLINE, dashed=True))
     els.append(
         text("exposed-t", "exposed_net  (overlay only)", 546, 438, size=14, color=REDLINE, w=260)
     )
     els.append(box("att", 700, 475, 170, 70, RED, stroke=REDLINE))
     els.append(centered_text("att-t", "Attacker", 700, 475, 170, 70, color=REDLINE))
+    els.append(
+        text("att-note", "no auth (exposed overlay only)", 672, 562, size=13, color=REDLINE, w=226)
+    )
 
     # conduits
-    els += arrow("a-field-gw", 440, 300, 530, 300, label="Modbus/TCP ×6")
-    els += arrow("a-gw-hmi", 720, 270, 820, 200, label="REST / WS")
+    els += arrow("a-field-gw", 440, 300, 570, 300)
+    els.append(text("a-field-gw-l", "Modbus/TCP ×6", 456, 280, size=13, color="#1e1e1e", w=98))
+    els += arrow("a-gw-hmi", 760, 270, 820, 200)
+    els.append(text("a-gw-hmi-l", "REST / WS", 785, 245, size=13, color="#1e1e1e", w=67))
     els += arrow("a-br-hmi", 905, 290, 905, 220)
-    els += arrow(
-        "a-att-field",
-        700,
-        500,
-        440,
-        440,
-        color=REDLINE,
-        dashed=True,
-        label="no auth (exposed overlay only)",
-    )
+    els += arrow("a-att-field", 700, 500, 440, 440, color=REDLINE, dashed=True)
 
     return scene(els)
 

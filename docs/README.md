@@ -54,22 +54,16 @@ files. The convention here:
 
 - The **editable source** is committed as `assets/<name>.excalidraw` (open it at
   [excalidraw.com](https://excalidraw.com) or in the VS Code extension).
-- The **rendered image** is committed as SVG. Export with **"Embed scene"** on, so the
-  SVG can be dragged back into Excalidraw and stays editable.
-- For **dark/light** GitHub, export a **pair** — `<name>.light.svg` and `<name>.dark.svg`
-  — and reference them with `<picture>` so each theme gets its own:
+- The **rendered image** is committed as a single light-background **PNG**,
+  `assets/<name>.png`, and referenced with plain Markdown — no `<picture>` element, so no
+  inline-HTML lint warnings:
 
-  ```html
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/architecture.dark.svg">
-    <img alt="Lab architecture" src="assets/architecture.light.svg">
-  </picture>
+  ```markdown
+  ![Lab architecture](assets/architecture.png)
   ```
 
-  Keep strokes and fills readable on both backgrounds (avoid pure-black or pure-white
-  strokes), or let Excalidraw's dark-mode export handle the inversion for the `.dark.svg`.
-
-See [`tools/diagrams/`](../tools/diagrams/) for the generator and the render recipe.
+See [`tools/diagrams/`](../tools/diagrams/) for the generator (`gen.py`) and the no-browser
+PNG renderer (`pngrender.py`).
 
 ---
 [Project README](../README.md) · [Glossary](handbook/glossary.md) · [Links](handbook/links.md)
