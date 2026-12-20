@@ -11,8 +11,8 @@ The lab is seven field devices behind a gateway, with an operator dashboard on o
 an attacker on the other:
 
 - **Field devices (PLCs).** Seven Modbus/TCP servers — a **solar inverter**, a **heat pump**,
-  a **grid meter**, an **MVHR** ventilation unit, a **VFD** water pump, a **UPS**, and an
-  **EV charger** (EVSE). Each
+  a **grid meter**, a **ventilation unit (MVHR)**, a **water pump (VFD)**, a **backup
+  power supply (UPS)**, and an **EV charger** (EVSE). Each
   runs a small physics/behaviour simulation and exposes a register map an operator (or an
   attacker) can read and write. No authentication, by design.
 - **The ICS gateway.** A FastAPI service that is a **Modbus client** southbound and a
@@ -124,8 +124,9 @@ read/write Modbus data type; see the [glossary](glossary.md)).
   model / serial), an Inverter model (AC power, voltage, frequency, energy), and an
   immediate-controls model (connect/disconnect, power-limit %). A real SunSpec scanner would
   fingerprint it exactly the way the lab's `recon` does.
-- **Vendor-style maps for the rest.** The heat pump, meter, MVHR, VFD, UPS and EV charger
-  each use a plausible, documented holding-register layout — there is no cross-vendor standard for
+- **Vendor-style maps for the rest.** The heat pump, meter, ventilation (MVHR), water pump
+  (VFD), backup power (UPS) and EV charger each use a plausible, documented holding-register
+  layout — there is no cross-vendor standard for
   these, but the shapes are realistic (temperatures and setpoints as scaled integers, an
   operating mode, status/fault bitfields, writable controls).
 

@@ -84,10 +84,10 @@ defensive variant). With it on, each device's control logic bounds what a write 
   envelope.
 - **Heat pump** — clamps the hot-water setpoint to a safe band, restores the minimum
   compressor dwell, and forces frost + Legionella protection back on.
-- **MVHR** — clamps fan level to ≤ 100 % and forces exchanger frost protection on.
-- **VFD** — caps the frequency ceiling at the motor's rating, clamps the setpoint under it,
-  and restores the minimum-run time.
-- **UPS** — forces the charger and the audible alarm back on.
+- **Ventilation (MVHR)** — clamps fan level to ≤ 100 % and forces exchanger frost protection on.
+- **Water pump (VFD)** — caps the frequency ceiling at the motor's rating, clamps the setpoint
+  under it, and restores the minimum-run time.
+- **Backup power (UPS)** — forces the charger and the audible alarm back on.
 
 This genuinely defuses the *out-of-range* attacks — scald, overpressure, over-speed,
 protection-disable, battery-drain-by-charger-off.

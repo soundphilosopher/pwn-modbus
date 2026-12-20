@@ -65,8 +65,8 @@ to understand as layers, from the metal upward.
   control logic, and drives the actuators. Close cousins are the **RTU (Remote Terminal
   Unit)**, used at remote/telemetry sites, and the **IED (Intelligent Electronic Device)**,
   a smart field device common in power systems. In this lab, *each simulated device is a
-  PLC* — the inverter, heat pump, meter, MVHR, VFD, UPS and EV charger are all PLCs exposing a Modbus
-  register map.
+  PLC* — the inverter, heat pump, meter, ventilation (MVHR), water pump (VFD), backup
+  power (UPS) and EV charger are all PLCs exposing a Modbus register map.
 - **Supervision.** Above the controllers sits the **HMI (Human-Machine Interface)** — the
   operator's screen — and, across many controllers, **SCADA** (Supervisory Control and Data
   Acquisition) or a **DCS** (Distributed Control System). This is where a human is
@@ -84,7 +84,7 @@ Mapping the lab onto those layers:
 
 | ICS layer | In this lab |
 | --- | --- |
-| Field I/O + control | the seven PLCs (inverter, heat pump, meter, MVHR, VFD, UPS, EV charger) |
+| Field I/O + control | the seven PLCs (inverter, heat pump, meter, ventilation (MVHR), water pump (VFD), backup power (UPS), EV charger) |
 | Supervision (HMI) | the web dashboard |
 | Bridge (gateway) | the ICS gateway + HEMS |
 | "Enterprise" | your browser (and, in a real home, the vendor cloud) |
