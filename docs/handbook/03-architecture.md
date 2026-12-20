@@ -7,11 +7,12 @@ data and control paths — and maps all of it onto the two reference models from
 
 ## The components
 
-The lab is six field devices behind a gateway, with an operator dashboard on one side and
+The lab is seven field devices behind a gateway, with an operator dashboard on one side and
 an attacker on the other:
 
-- **Field devices (PLCs).** Six Modbus/TCP servers — a **solar inverter**, a **heat pump**,
-  a **grid meter**, an **MVHR** ventilation unit, a **VFD** water pump, and a **UPS**. Each
+- **Field devices (PLCs).** Seven Modbus/TCP servers — a **solar inverter**, a **heat pump**,
+  a **grid meter**, an **MVHR** ventilation unit, a **VFD** water pump, a **UPS**, and an
+  **EV charger** (EVSE). Each
   runs a small physics/behaviour simulation and exposes a register map an operator (or an
   attacker) can read and write. No authentication, by design.
 - **The ICS gateway.** A FastAPI service that is a **Modbus client** southbound and a
@@ -29,7 +30,7 @@ The full component table (with the tech behind each) is in the
 
 ## Diagram
 
-![Lab architecture: six field-device PLCs on an internal field_net behind the ICS gateway, the HMI and browser on control_net, and the attacker on exposed_net reaching the PLCs only via the exposed overlay](../assets/architecture.png)
+![Lab architecture: seven field-device PLCs on an internal field_net behind the ICS gateway, the HMI and browser on control_net, and the attacker on exposed_net reaching the PLCs only via the exposed overlay](../assets/architecture.png)
 
 The editable Excalidraw source is [`docs/assets/architecture.excalidraw`](../assets/architecture.excalidraw),
 rendered to [`architecture.png`](../assets/architecture.png) by
@@ -41,7 +42,7 @@ rendered to [`architecture.png`](../assets/architecture.png) by
 Segmentation is the entire lesson, so it is built into the Docker networks in
 [`docker-compose.yml`](../../docker-compose.yml):
 
-- **`field_net` (internal).** The six PLCs and the gateway — and *nothing else*. It is a
+- **`field_net` (internal).** The seven PLCs and the gateway — and *nothing else*. It is a
   Docker **internal** network with no route to the host or the outside world. This is the
   field zone.
 - **`control_net`.** The gateway and the HMI. The HMI publishes port **8000** to your
@@ -73,7 +74,7 @@ The lab is small, so the mapping is loose — but it is real.
 
 | Purdue level | In the lab |
 | --- | --- |
-| L0 / L1 — field & control | the six PLCs |
+| L0 / L1 — field & control | the seven PLCs |
 | L2 — supervision (HMI) | the web dashboard |
 | L2/L3 + the L3.5 DMZ | the gateway (the sole OT↔IT bridge) |
 | L4 / L5 — enterprise | your browser (and, in a real home, the vendor cloud) |
@@ -123,8 +124,8 @@ read/write Modbus data type; see the [glossary](glossary.md)).
   model / serial), an Inverter model (AC power, voltage, frequency, energy), and an
   immediate-controls model (connect/disconnect, power-limit %). A real SunSpec scanner would
   fingerprint it exactly the way the lab's `recon` does.
-- **Vendor-style maps for the rest.** The heat pump, meter, MVHR, VFD and UPS each use a
-  plausible, documented holding-register layout — there is no cross-vendor standard for
+- **Vendor-style maps for the rest.** The heat pump, meter, MVHR, VFD, UPS and EV charger
+  each use a plausible, documented holding-register layout — there is no cross-vendor standard for
   these, but the shapes are realistic (temperatures and setpoints as scaled integers, an
   operating mode, status/fault bitfields, writable controls).
 
@@ -137,7 +138,7 @@ A few conventions worth knowing when you read the code:
   a **scale factor** register — the power-of-ten exponent to apply (e.g. `234` with SF `-1`
   reads as 23.4). The shared `RegisterStore` encodes/decodes these so the rest of the code
   works in engineering units.
-- **One shared store + server.** All six devices reuse the same `RegisterStore(register_map)`
+- **One shared store + server.** All seven devices reuse the same `RegisterStore(register_map)`
   plus a common async Modbus server, so each new device is really just a register map, a
   simulation, and a control/safety policy.
 
@@ -146,7 +147,7 @@ exactly what is reachable on it.
 
 ## Takeaways
 
-- The lab is **six PLCs behind one gateway**, with the HMI and attacker on separate
+- The lab is **seven PLCs behind one gateway**, with the HMI and attacker on separate
   networks; the gateway is the only dual-homed node and thus the single conduit.
 - **Segmentation is encoded in the compose files**: `field_net` is internal, and the
   `exposed.yml` overlay is the deliberate "put it on the internet" anti-pattern.

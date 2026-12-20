@@ -146,7 +146,7 @@ def architecture() -> dict:
     els: list[dict] = []
 
     # field_net container
-    els.append(box("field", 40, 70, 400, 430, "transparent", stroke="#868e96", dashed=True))
+    els.append(box("field", 40, 70, 400, 450, "transparent", stroke="#868e96", dashed=True))
     els.append(text("field-t", "field_net  (internal)", 56, 80, size=15, color="#495057", w=220))
 
     devs = [
@@ -156,6 +156,7 @@ def architecture() -> dict:
         ("mvhr", "MVHR", 250, 220),
         ("vfd", "VFD pump", 70, 320),
         ("ups", "UPS", 250, 320),
+        ("ev", "EV charger", 70, 420),
     ]
     for did, label, x, y in devs:
         els.append(box(did, x, y, 150, 70, BLUE))
@@ -190,7 +191,7 @@ def architecture() -> dict:
 
     # conduits
     els += arrow("a-field-gw", 440, 300, 570, 300)
-    els.append(text("a-field-gw-l", "Modbus/TCP ×6", 456, 280, size=13, color="#1e1e1e", w=98))
+    els.append(text("a-field-gw-l", "Modbus/TCP ×7", 456, 280, size=13, color="#1e1e1e", w=98))
     els += arrow("a-gw-hmi", 760, 270, 820, 200)
     els.append(text("a-gw-hmi-l", "REST / WS", 785, 245, size=13, color="#1e1e1e", w=67))
     els += arrow("a-br-hmi", 905, 290, 905, 220)
