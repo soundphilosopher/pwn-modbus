@@ -179,6 +179,22 @@
               <div class="stat"><div class="k">Charger</div><div class="v" id="u-charger" style="font-size:16px">—</div></div>
             </div>
           </section>
+
+          <!-- EV charger -->
+          <section class="panel">
+            <h2>EV charger <span class="hint" id="ev-sub">—</span></h2>
+            <div class="warn-banner" id="ev-risk" hidden></div>
+            <div class="gauge-wrap"><svg id="ev-power-gauge"></svg></div>
+            <div class="stats">
+              <div class="stat"><div class="k">State</div>
+                <div class="badge" id="ev-state"><span class="bdot"></span><span id="ev-state-text">—</span></div></div>
+              <div class="stat"><div class="k">Current</div><div class="v" id="ev-current">—</div></div>
+              <div class="stat"><div class="k">Vehicle battery</div><div class="v" id="ev-soc">—</div></div>
+              <div class="stat"><div class="k">Session energy</div><div class="v" id="ev-energy">—</div></div>
+              <div class="stat"><div class="k">Connector temp</div><div class="v" id="ev-temp">—</div></div>
+              <div class="stat"><div class="k">Current limit</div><div class="v" id="ev-limit" style="font-size:15px">—</div></div>
+            </div>
+          </section>
         </div>
       </main>
 
@@ -355,6 +371,37 @@
             <div class="field">
               <label>Low-battery threshold (%)</label>
               <input type="number" id="u-lowbatt" step="5" min="0" max="100">
+            </div>
+          </section>
+
+          <!-- EV charger -->
+          <section class="panel">
+            <h2>EV charger <span class="hint">changes send to the PLC live</span></h2>
+            <div class="field">
+              <div class="row between">
+                <label style="margin:0">Charging enabled</label>
+                <label class="switch"><input type="checkbox" id="ec-enable"><span class="slider"></span></label>
+              </div>
+            </div>
+            <div class="field">
+              <div class="row between">
+                <label style="margin:0">Dynamic load management</label>
+                <label class="switch"><input type="checkbox" id="ec-dlm"><span class="slider"></span></label>
+              </div>
+            </div>
+            <div class="field">
+              <label>Charging current limit <span class="readout"><span id="ec-limit-val">16</span> A</span></label>
+              <input type="range" id="ec-limit" min="0" max="32" value="16">
+            </div>
+            <div class="grid2">
+              <div class="field" style="margin:0">
+                <label>Phase mode</label>
+                <select id="ec-phase">
+                  <option value="1">1-phase</option>
+                  <option value="3">3-phase</option>
+                </select>
+              </div>
+              <div class="field" style="margin:0"><label>Cable rating (A)</label><input type="number" id="ec-hwmax" step="1"></div>
             </div>
           </section>
         </div>

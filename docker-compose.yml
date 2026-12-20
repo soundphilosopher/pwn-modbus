@@ -63,6 +63,14 @@ services:
     networks:
       - field_net
 
+  evcharger:
+    build: .
+    command: pwn-evcharger
+    environment:
+      EVCHARGER_PORT: "502"
+    networks:
+      - field_net
+
   gateway:
     build: .
     command: pwn-gateway
@@ -79,6 +87,8 @@ services:
       VFD_PORT: "502"
       UPS_HOST: ups
       UPS_PORT: "502"
+      EVCHARGER_HOST: evcharger
+      EVCHARGER_PORT: "502"
       GATEWAY_PORT: "8001"
     depends_on:
       - plc
@@ -87,6 +97,7 @@ services:
       - mvhr
       - vfd
       - ups
+      - evcharger
     networks:
       - field_net
       - control_net

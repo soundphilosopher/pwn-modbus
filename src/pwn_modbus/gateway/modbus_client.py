@@ -15,6 +15,7 @@ from types import ModuleType
 
 from pymodbus.client import AsyncModbusTcpClient
 
+from ..evcharger import registers as evse_reg
 from ..heatpump import registers as hp
 from ..meter import registers as meter_reg
 from ..mvhr import registers as mvhr_reg
@@ -265,5 +266,35 @@ def decode_ups(store: RegisterStore) -> dict:
         "charger_enabled": store.get_point("Charger_Ena") == 1,
         "self_test": store.get_point("SelfTest") == 1,
         "low_batt_threshold_pct": store.get_point("LowBatt_Thr"),
+        "risks": risks,
+    }
+
+
+def decode_evcharger(store: RegisterStore) -> dict:
+    """Project the EV-charger store into the HMI's flat telemetry view."""
+    evt = store.get_point("Evt")
+    st = store.get_point("State")
+    risks = [name for bit, name in evse_reg.EVT_NAMES.items() if evt & bit]
+    return {
+        "manufacturer": store.get_string("Mn"),
+        "model": store.get_string("Md"),
+        "serial": store.get_string("SN"),
+        "firmware": store.get_string("Vr"),
+        "voltage_v": store.get_point("V_ac"),
+        "current_a": round(store.get_scaled("Current"), 1),
+        "power_w": store.get_point("Power"),
+        "phases": store.get_point("Phases"),
+        "session_wh": store.get_point("Energy_Wh"),
+        "total_wh": store.get_point("Energy_Total"),
+        "soc_pct": store.get_point("SoC"),
+        "temp_c": round(store.get_scaled("Temp"), 1),
+        "state": st,
+        "state_name": evse_reg.ES_NAMES.get(st, f"? ({st})"),
+        "charging": st == evse_reg.ES_CHARGING,
+        "enabled": store.get_point("ChargeEnable") == 1,
+        "current_limit_a": round(store.get_scaled("Cur_Set"), 1),
+        "hw_max_a": round(store.get_scaled("Cur_HwMax"), 1),
+        "phase_mode": store.get_point("PhaseMode"),
+        "dlm_enabled": store.get_point("DLM_Ena") == 1,
         "risks": risks,
     }

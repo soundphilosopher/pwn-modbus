@@ -36,6 +36,11 @@
 #   docker compose -f docker-compose.yml -f docker-compose.exposed.yml \
 #       run --rm attacker pwn-attacker --host ups --port 502 ups-kill
 #   ... ups-dump / ups-drain / ups-silence / ups-restore
+#
+# And the EV charger (host port 5026 -> container 502):
+#   docker compose -f docker-compose.yml -f docker-compose.exposed.yml \
+#       run --rm attacker pwn-attacker --host evcharger --port 502 evse-overload
+#   ... evse-dump / evse-throttle / evse-stop / evse-restore
 
 services:
   plc:
@@ -76,6 +81,13 @@ services:
   ups:
     ports:
       - "5025:502"         # UPS Modbus reachable from the host
+    networks:
+      - field_net
+      - exposed_net        # ... and from the attacker's network
+
+  evcharger:
+    ports:
+      - "5026:502"         # EV-charger Modbus reachable from the host
     networks:
       - field_net
       - exposed_net        # ... and from the attacker's network

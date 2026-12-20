@@ -94,6 +94,16 @@ UPS_LOAD_MEAN_PCT = _float("UPS_LOAD_MEAN_PCT", 35.0)  # average protected-load 
 UPS_BATTERY_WH = _float("UPS_BATTERY_WH", 450.0)  # usable battery energy
 UPS_CHARGE_W = _float("UPS_CHARGE_W", 120.0)  # recharge rate on mains
 
+# --- EV charger (a seventh simulated PLC: an EVSE wallbox) ------------------------
+EVCHARGER_BIND = _str("EVCHARGER_BIND", "0.0.0.0")
+EVCHARGER_PORT = _int("EVCHARGER_PORT", 5026)  # 502 in its container; 5026 locally
+EVCHARGER_UNIT_ID = _int("EVCHARGER_UNIT_ID", 1)
+EVSE_VOLTAGE = _float("EVSE_VOLTAGE", 230.0)  # per-phase supply voltage
+EVSE_SUPPLY_A = _float("EVSE_SUPPLY_A", 25.0)  # per-phase current budget for the car
+EVSE_CAR_MAX_A = _float("EVSE_CAR_MAX_A", 32.0)  # the vehicle's onboard-charger limit
+EVSE_BATTERY_WH = _float("EVSE_BATTERY_WH", 60000.0)  # EV battery energy
+EVSE_START_SOC = _float("EVSE_START_SOC", 55.0)  # state of charge at start (%)
+
 # --- Gateway (ICS: Modbus client -> clean REST/JSON) -----------------------------
 PLC_HOST = _str("PLC_HOST", "127.0.0.1")
 HEATPUMP_HOST = _str("HEATPUMP_HOST", "127.0.0.1")
@@ -101,6 +111,7 @@ METER_HOST = _str("METER_HOST", "127.0.0.1")
 MVHR_HOST = _str("MVHR_HOST", "127.0.0.1")
 VFD_HOST = _str("VFD_HOST", "127.0.0.1")
 UPS_HOST = _str("UPS_HOST", "127.0.0.1")
+EVCHARGER_HOST = _str("EVCHARGER_HOST", "127.0.0.1")
 
 # Home energy manager: when PV surplus exceeds the threshold, nudge the heat pump
 # into SG Ready "encouraged" so it soaks the surplus into the hot-water tank.
