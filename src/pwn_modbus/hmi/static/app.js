@@ -400,12 +400,12 @@ function renderDevices(t) {
   })() : { name: "Grid meter", offline: true }));
 
   cards.push(card(u ? {
-    name: "UPS",
+    name: "Backup power (UPS)",
     badge: badgeHtml(u.status_name, UPS_STATE_CLASS[u.status_name] || ""),
     metric: `${u.battery_pct}<span class="unit">% battery</span>`,
     sub: `${u.load_pct}% load · ${u.runtime_min >= 999 ? "—" : u.runtime_min + " min"} runtime`,
     warn: riskText(u.risks),
-  } : { name: "UPS", offline: true }));
+  } : { name: "Backup power (UPS)", offline: true }));
 
   cards.push(card(e ? {
     name: "EV charger",
