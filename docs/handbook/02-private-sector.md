@@ -116,7 +116,8 @@ here is the *kind* of harm:
   up **scalds** at the tap; dropping it (or disabling the **Legionella** cycle) leaves the
   tank in the bacterial-growth range; disabling **frost protection** in winter risks burst
   pipes and an iced ventilation core; dead-heading a pump drives **overpressure** into the
-  plumbing; and killing or draining a **UPS** removes the backup power from whatever
+  plumbing; defeating an **EV charger's** load management overloads the supply and trips the
+  breaker; and killing or draining a **UPS** removes the backup power from whatever
   depended on it. These are physical outcomes, reached over an unauthenticated wire.
 - **Aggregate / grid effects.** Individually small, collectively not. **SG Ready** and
   inverter curtailment are demand-response levers; hijacked across a *fleet* of homes — the
@@ -146,7 +147,7 @@ which is the entire premise the rest of this handbook unpacks.
 ## Takeaways
 
 - The modern home is **shadow OT**: real field devices, real industrial protocols, on a
-  flat network — the same six device types this lab simulates.
+  flat network — the same seven device types this lab simulates.
 - Exposure usually comes from **convenience** (port-forwards, cloud bridges, standing
   installer access), not a decision.
 - Small installers turn this into a **fleet** problem: shared config and standing access

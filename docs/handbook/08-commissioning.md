@@ -49,7 +49,7 @@ docker compose up --build
 
 Open **<http://localhost:8000>** and check each integration point:
 
-- **Devices view** lists all six PLCs with live state — the gateway is polling every device.
+- **Devices view** lists all seven PLCs with live state — the gateway is polling every device.
 - **Monitoring view** shows power-flow charts updating — telemetry is decoded and flowing.
 - **Config view** controls write through — change a setpoint and watch the device react.
 - The **HEMS** nudges the heat pump's SG Ready state when the PV surplus crosses the
