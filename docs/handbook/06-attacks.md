@@ -103,9 +103,23 @@ is "disable the limit, then exceed it."
 quietly, mute the warning, and the failure only manifests during a real power cut — long
 after the attacker is gone.
 
+## EV charger (EVSE) — attacking load management
+
+| Attack | Registers written | Observable effect | Consequence | ATT&CK |
+| --- | --- | --- | --- | --- |
+| `evse-overload` | `DLM_Ena = 0`, `ChargeEnable = 1`, `Cur_Set = Cur_HwMax` (the cable rating, default 32 A) | current climbs past the supply budget; `OVERLOAD` / `DLM_DEFEATED`, then `BREAKER_TRIP` → state `FAULT`, power → 0 | Supply **overloaded**; the upstream breaker trips, dropping charging **and whatever shares that circuit** | Modify Parameter (T0836), Manipulation of Control (T0831) → Loss of Protection (T0837), Damage to Property (T0879) |
+| `evse-throttle --amps A` | `ChargeEnable = 1`, `Cur_Set = A` (default 6) | charging power collapses to a trickle | Car **not charged** when it's needed | Modify Parameter (T0836) → Loss of Availability (T0826), Loss of Productivity (T0828) |
+| `evse-stop` | `ChargeEnable = 0` | state → `SUSPENDED`, power → 0 | Car never charges | Unauthorized Command Message (T0855) → Loss of Availability (T0826) |
+
+**Nuance.** `evse-overload` is the EV analogue of `vfd-overpressure` and `overvolt`: it
+defeats a **protective automation** — dynamic load management (DLM), the feature that keeps
+the car's draw under the main fuse — *and then* commands the current past the connection's
+budget. "Disable the limit, then exceed it," again. Because the trip is a real breaker, the
+impact isn't contained to the car: everything downstream of that breaker goes with it.
+
 ## The common thread
 
-Read the five "Registers written" columns together and the pattern is stark: almost every
+Read every device's "Registers written" column together and the pattern is stark: almost every
 attack is a **`Modify Parameter`** or an **`Unauthorized Command Message`** — the two most
 basic things Modbus was built to do, aimed at a register that was never meant to be reachable
 by a stranger. The sophistication is zero; the consequences run to safety-of-life. That

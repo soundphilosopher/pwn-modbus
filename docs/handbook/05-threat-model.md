@@ -58,10 +58,10 @@ vocabulary to build detections around.
 | --- | --- | --- |
 | `recon`, any register read | Discovery / Collection | Remote System Information Discovery (T0888), Point & Tag Identification (T0861), Monitor Process State (T0801), Theft of Operational Information (T0882) |
 | Reaching the port (exposed overlay) | Initial Access / C2 | Internet Accessible Device (T0883), Commonly Used Port (T0885), Standard Application Layer Protocol (T0869) |
-| `killswitch`, `vfd-stop`, `mvhr-stop`, `ups-kill` | Inhibit Response Function → Impact | Unauthorized Command Message (T0855) → Loss of Availability (T0826) |
-| `cap` (throttle) | Impair Process Control → Impact | Modify Parameter (T0836) → Loss of Productivity and Revenue (T0828) |
+| `killswitch`, `vfd-stop`, `mvhr-stop`, `ups-kill`, `evse-stop` | Inhibit Response Function → Impact | Unauthorized Command Message (T0855) → Loss of Availability (T0826) |
+| `cap`, `evse-throttle` (throttle) | Impair Process Control → Impact | Modify Parameter (T0836) → Loss of Productivity and Revenue (T0828) |
 | `overvolt`, `disable-protection`, `mvhr-frost-off`, zero the VFD/compressor dwell | Inhibit Response Function → Impact | Modify Parameter (T0836) → Loss of Protection (T0837) |
-| `scald`, `legionella`, `vfd-overpressure`, `compressor-abuse` | Impair Process Control → Impact | Modify Parameter (T0836), Manipulation of Control (T0831) → Damage to Property (T0879), Loss of Safety (T0880) |
+| `scald`, `legionella`, `vfd-overpressure`, `compressor-abuse`, `evse-overload` | Impair Process Control → Impact | Modify Parameter (T0836), Manipulation of Control (T0831) → Damage to Property (T0879), Loss of Safety (T0880) |
 | `meter-spoof`, `meter-overbill`, `meter-blackout` | Impair Process Control | Spoof Reporting Message (T0856), Modify Parameter (T0836) → Manipulation of Control (T0831) *(of the HEMS)* |
 | SG Ready hijack (`freeze`, forced ordered) | Impair Process Control | Unauthorized Command Message (T0855), Manipulation of Control (T0831) |
 | `ups-silence` | Inhibit Response Function | Alarm Suppression (T0878) |
@@ -79,9 +79,10 @@ unauthenticated write or read already enumerated in [04](04-attack-surface.md).
 
 ### Goal — cut comfort / availability
 
-- stop a device → `mvhr-stop` · `vfd-stop` · `ups-kill` · `killswitch`
+- stop a device → `mvhr-stop` · `vfd-stop` · `ups-kill` · `killswitch` · `evse-stop`
 - force the heating off → `freeze` (off/SG blocked)
 - throttle generation → `cap`
+- slow EV charging to a trickle → `evse-throttle`
 
 ### Goal — endanger safety (physical harm)
 
@@ -89,6 +90,7 @@ unauthenticated write or read already enumerated in [04](04-attack-surface.md).
 - bacterial growth → lower DHW / disable Legionella (`legionella`, `disable-protection`)
 - frozen pipes / iced core → disable frost protection (`disable-protection`, `mvhr-frost-off`)
 - burst plumbing → dead-head the pump (`vfd-overpressure`)
+- overload the EV supply → defeat load management + raise the current limit, tripping the breaker (`evse-overload`)
 - remove backup power → `ups-drain` (then any outage) · `ups-kill`
 
 ### Goal — financial / metering fraud

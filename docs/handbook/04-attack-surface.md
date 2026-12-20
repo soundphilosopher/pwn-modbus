@@ -136,6 +136,22 @@ Charger-off + held self-test **drains** the battery, so the *next* real outage d
 load with no warning — especially once the alarm is muted. Read side: input/output voltage &
 frequency, load %, battery %, battery voltage/temperature, runtime, status, fault flags.
 
+### EV charger (EVSE)
+
+| Writable control | Worst-case effect |
+| --- | --- |
+| Charge enable | Clear it → the car never charges. |
+| **Charging current limit** | Raise it past the supply budget → **overload** the connection; or pin it low → charge at a trickle. |
+| **Dynamic load management (DLM) enable** | Disable it → the box no longer holds the car's draw under the main fuse. |
+| Cable/connector current rating | Corrupt the physical ceiling the box clamps to. |
+| Phase mode (1/3) | Force a phase configuration the installation isn't wired for. |
+
+The dangerous pair is **DLM off + current limit up**: with load management defeated the box
+draws over the connection's budget and the **upstream breaker trips**, taking down charging
+and everything else on that circuit. Read side: supply voltage, charging current/power,
+session & lifetime energy, vehicle state-of-charge, connector temperature, charger state,
+fault flags.
+
 ## What makes a register dangerous
 
 Reading the tables above, three properties recur — they are the lens
