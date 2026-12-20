@@ -233,6 +233,8 @@ pwn-modbus(198.51.100.7)> run ev-charger evse-restore
 pwn-modbus(198.51.100.7)> path heat-pump                # run a device's whole attack path
 ```
 
+![The attacker terminal: a green-on-black hacker console showing the pwn-modbus ASCII banner, fake recon that finds the exposed host, the framework fingerprinting all seven PLCs behind the gateway, and a real evse-overload run reporting OVERLOAD / DLM_DEFEATED / BREAKER_TRIP](docs/assets/attacker.png)
+
 The banner and recon are theater, but `run`/`path` drive the real `pwn-attacker` over Modbus, so the HMI reacts live. Without the exposed overlay the attacker can't route to the PLCs and `run` fails — the segmentation lesson, demonstrated from the browser.
 
 Prefer to drive it by hand? The raw CLI the terminal calls is still there:
