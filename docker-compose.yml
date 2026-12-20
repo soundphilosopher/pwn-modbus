@@ -115,11 +115,14 @@ services:
     networks:
       - control_net
 
-  # The bad actor. Stays idle; you exec attacks into it, or use `compose run`.
+  # The bad actor. Serves the browser attack terminal on :1337; its `run` commands
+  # reach the PLCs only once the exposed overlay puts them on exposed_net (until then
+  # they fail — the segmentation lesson, live). You can still `compose exec` into it.
   attacker:
     build: .
-    command: sleep infinity
+    command: pwn-attacker-web
     environment:
+      ATTACKER_MODE: docker        # address PLCs by service name on port 502
       PLC_HOST: plc
       PLC_PORT: "502"
       HEATPUMP_HOST: heatpump
@@ -128,6 +131,14 @@ services:
       METER_PORT: "502"
       MVHR_HOST: mvhr
       MVHR_PORT: "502"
+      VFD_HOST: vfd
+      VFD_PORT: "502"
+      UPS_HOST: ups
+      UPS_PORT: "502"
+      EVCHARGER_HOST: evcharger
+      EVCHARGER_PORT: "502"
+    ports:
+      - "1337:1337"                # open http://localhost:1337 for the attacker terminal
     networks:
       - exposed_net
 

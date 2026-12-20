@@ -29,6 +29,7 @@ pwn-evcharger = "pwn_modbus.evcharger.__main__:main"
 pwn-gateway = "pwn_modbus.gateway.__main__:main"
 pwn-hmi = "pwn_modbus.hmi.__main__:main"
 pwn-attacker = "pwn_modbus.attacker.__main__:main"
+pwn-attacker-web = "pwn_modbus.attacker.web:main"
 
 [dependency-groups]
 dev = [

@@ -85,6 +85,11 @@ Now recon **succeeds** and the attacks from [06 · The attacks](06-attacks.md) a
 difference between those two runs *is* the site acceptance result: the secure topology is the
 one you accept; the exposed overlay is the one you reject.
 
+> **Tip.** For a quicker demo, open the **attacker terminal** at
+> <http://localhost:1337> (served by the attacker container): `pwn-modbus <ip>` then
+> `run <device> <command>` or `path <device>`, watching the HMI at <http://localhost:8000>.
+> It drives the same `pwn-attacker` scenarios, and it too fails without the exposed overlay.
+
 ## Security acceptance (the part usually skipped)
 
 Functional acceptance asks "does it work?" Security acceptance asks "does it *only* do what

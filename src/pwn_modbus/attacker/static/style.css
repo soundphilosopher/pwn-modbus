@@ -1,0 +1,83 @@
+:root {
+  --bg: #0a0e0a;
+  --fg: #33ff66;
+  --dim: #1f8f3f;
+  --red: #ff5f56;
+  --amber: #ffb000;
+  --cyan: #38e8ff;
+  --white: #d7ffe0;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  background: #000;
+}
+
+body {
+  font-family: "SFMono-Regular", "DejaVu Sans Mono", "Consolas", "Menlo", monospace;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--fg);
+}
+
+#crt {
+  position: fixed;
+  inset: 0;
+  padding: 18px 20px 20px;
+  overflow-y: auto;
+  background:
+    radial-gradient(ellipse at center, rgba(10, 30, 12, 0.35) 0%, rgba(0, 0, 0, 0.9) 120%),
+    var(--bg);
+  text-shadow: 0 0 2px rgba(51, 255, 102, 0.45);
+}
+
+/* Faint scanlines for the CRT feel. */
+#crt::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 0) 0px,
+    rgba(0, 0, 0, 0) 2px,
+    rgba(0, 0, 0, 0.22) 3px
+  );
+  z-index: 2;
+}
+
+#screen { white-space: pre-wrap; word-break: break-word; }
+
+.line { white-space: pre-wrap; }
+.banner { color: var(--cyan); text-shadow: 0 0 6px rgba(56, 232, 255, 0.4); }
+.dim { color: var(--dim); }
+.white { color: var(--white); }
+.red { color: var(--red); text-shadow: 0 0 4px rgba(255, 95, 86, 0.5); }
+.amber { color: var(--amber); }
+.cyan { color: var(--cyan); }
+.ok { color: var(--fg); }
+.cmd-echo { color: var(--white); }
+
+#inputline { display: flex; align-items: baseline; white-space: pre; }
+.prompt { color: var(--amber); margin-right: 2px; }
+#cmd { color: var(--white); white-space: pre; }
+
+#cursor {
+  color: var(--fg);
+  animation: blink 1.05s steps(1) infinite;
+  margin-left: 1px;
+}
+@keyframes blink { 50% { opacity: 0; } }
+
+/* The real input is kept out of sight; we render the command ourselves. */
+#hidden {
+  position: fixed;
+  left: -9999px;
+  top: 0;
+  opacity: 0;
+}
+
+::selection { background: rgba(51, 255, 102, 0.3); }

@@ -22,8 +22,11 @@ an attacker on the other:
   inverter to flag tampering.
 - **The HMI.** A dark, SCADA-style web dashboard. It never speaks Modbus — only JSON to the
   gateway over REST + a WebSocket.
-- **The attacker.** A CLI of unauthenticated Modbus scenarios. In the secure topology it
-  cannot reach any PLC; the exposed overlay is what changes that.
+- **The attacker.** A set of unauthenticated Modbus scenarios (`pwn-attacker`), plus a
+  browser **attacker terminal** (`pwn-attacker-web`, served on `:1337`) that wraps them in a
+  theatrical hacker console — recon theater, then `run <device> <command>` drives the real
+  scenarios so the HMI reacts live. In the secure topology it cannot reach any PLC; the
+  exposed overlay is what changes that.
 
 The full component table (with the tech behind each) is in the
 [project README](../README.md#whats-inside).
