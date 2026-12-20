@@ -122,7 +122,7 @@ Combine the ceiling + a closed system and you get **dead-heading** — pressure 
 the shut-off head and plumbing can burst. Read side: frequency, motor speed/current/power,
 pressure, flow, DC-bus, motor temperature, run state, fault flags.
 
-### UPS (backup power)
+### Backup power (UPS)
 
 | Writable control | Worst-case effect |
 | --- | --- |
