@@ -17,6 +17,8 @@ import httpx
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.responses import Response
+from starlette.types import Scope
 
 from .. import config
 
@@ -24,13 +26,32 @@ log = logging.getLogger("pwn_modbus.hmi")
 
 STATIC_DIR = Path(__file__).parent / "static"
 
+# Browsers cache /static/app.js, gauge.js and style.css by default, so a rebuilt asset
+# can keep serving stale after an update (e.g. a new device panel that doesn't appear
+# until a hard refresh). "no-cache" doesn't forbid caching — it forces the browser to
+# revalidate on every load; Starlette answers with 304 when the file is unchanged
+# (ETag/Last-Modified) and 200 with the new bytes the moment it changes. This busts the
+# ES-module import of gauge.js too, which a versioned query string on the <script> tag
+# would miss.
+NO_CACHE = "no-cache"
+
+
+class RevalidatingStaticFiles(StaticFiles):
+    """Static files that must be revalidated against the server before reuse."""
+
+    async def get_response(self, path: str, scope: Scope) -> Response:
+        response = await super().get_response(path, scope)
+        response.headers["Cache-Control"] = NO_CACHE
+        return response
+
+
 app = FastAPI(title="pwn-modbus HMI")
-app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+app.mount("/static", RevalidatingStaticFiles(directory=STATIC_DIR), name="static")
 
 
 @app.get("/")
 async def index() -> FileResponse:
-    return FileResponse(STATIC_DIR / "index.html")
+    return FileResponse(STATIC_DIR / "index.html", headers={"Cache-Control": NO_CACHE})
 
 
 @app.post("/config")
