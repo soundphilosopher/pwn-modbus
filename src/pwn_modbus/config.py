@@ -126,3 +126,11 @@ GATEWAY_URL = _str("GATEWAY_URL", "http://127.0.0.1:8001")
 HMI_BIND = _str("HMI_BIND", "0.0.0.0")
 HMI_PORT = _int("HMI_PORT", 8000)
 HMI_PUSH_S = _float("HMI_PUSH_S", 1.0)
+
+# --- Attacker terminal (the browser-based hacker console) -------------------------
+ATTACKER_WEB_BIND = _str("ATTACKER_WEB_BIND", "0.0.0.0")
+ATTACKER_WEB_PORT = _int("ATTACKER_WEB_PORT", 1337)
+# How the terminal reaches the PLCs: "docker" addresses them by compose service name on
+# port 502 (set in docker-compose.yml); "local" lets pwn-attacker auto-pick the localhost
+# port per scenario, for `uv run pwn-attacker-web` against a locally running lab.
+ATTACKER_MODE = _str("ATTACKER_MODE", "local")

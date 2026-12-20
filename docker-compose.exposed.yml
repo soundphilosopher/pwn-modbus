@@ -7,7 +7,9 @@
 #   1. attaches the PLC to exposed_net, so the attacker container can now reach it, and
 #   2. publishes port 502 to your host, so anything that can reach your machine can too.
 #
-# Now the attacks land — and you can watch the HMI react live:
+# Now the attacks land — and you can watch the HMI react live. The friendly way is the
+# browser attacker terminal the attacker container serves at http://localhost:1337
+# (pwn-modbus <ip> -> run <device> <command>). Or drive the CLI by hand:
 #   docker compose -f docker-compose.yml -f docker-compose.exposed.yml \
 #       run --rm attacker pwn-attacker --host plc --port 502 recon
 #   ... killswitch / cap --pct 10 / overvolt / restore

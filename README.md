@@ -35,7 +35,7 @@ This project makes that real: a simulated **smart home** — a solar-inverter PL
 | **EV charger PLC** | A fake EVSE wallbox: per-phase voltage, charging **current** and power, session/lifetime energy, vehicle state-of-charge, connector temperature and charger state, with a writable charge-enable, **current limit**, cable rating, phase mode and **dynamic load management** toggle — driven by a charging model where defeating load management overloads the supply and trips the breaker. | `pymodbus` |
 | **Gateway (ICS)** | Polls every PLC over Modbus, decodes them into clean JSON with a combined home-energy summary, translates config back into Modbus writes, runs the **home-energy manager (HEMS)** that drives SG Ready from the meter's PV surplus, and cross-checks the meter against the inverter to flag tampering. | `FastAPI` |
 | **HMI** | A dark SCADA-style web dashboard: live home power-flow graph, solar-inverter, heat-pump, ventilation, water-pump, UPS and EV-charger panels with controls, gauges for the key safety metrics, and a grid-meter panel with a tamper warning. | `FastAPI` + WebSocket + `Chart.js` |
-| **Attacker** | A CLI of unauthenticated Modbus attacks against every PLC: recon, full read, kill-switch/throttle/over-voltage (solar), freeze/scald/Legionella/disable-protection/compressor-abuse (heat pump), meter spoof/overbill/blackout that falsify readings and hijack the HEMS, ventilation stop/overspeed/frost-off, water-pump overpressure/short-cycle/stop, UPS kill/drain/silence, and EV-charger overload/throttle/stop. | `pwntools` + `pymodbus` |
+| **Attacker** | A CLI of unauthenticated Modbus attacks against every PLC: recon, full read, kill-switch/throttle/over-voltage (solar), freeze/scald/Legionella/disable-protection/compressor-abuse (heat pump), meter spoof/overbill/blackout that falsify readings and hijack the HEMS, ventilation stop/overspeed/frost-off, water-pump overpressure/short-cycle/stop, UPS kill/drain/silence, and EV-charger overload/throttle/stop — plus a browser **attacker terminal** (a hacker-console UI with fake recon theater) that fires the same scenarios and streams their output live. | `pwntools` + `pymodbus` + `FastAPI` |
 
 ### Architecture
 
@@ -219,8 +219,25 @@ Apply the overlay, which attaches the PLC to the attacker's network and publishe
 docker compose -f docker-compose.yml -f docker-compose.exposed.yml up --build
 ```
 
-Keep the HMI open at [http://localhost:8000](http://localhost:8000) and, in another terminal, run the attacks.
+Keep the HMI open at [http://localhost:8000](http://localhost:8000) and attack from the **attacker terminal** — a browser hacker console the attacker container serves at **[http://localhost:1337](http://localhost:1337)**.
 **Watch the dashboard the whole time.**
+
+Do a little recon theater, launch the "framework" against the IP it finds, then fire real attacks:
+
+```text
+root@pwnbox:~# nmap -p502 --open 198.51.100.0/24      # finds the exposed Modbus host
+root@pwnbox:~# pwn-modbus 198.51.100.7                # loads the devices behind it
+pwn-modbus(198.51.100.7)> list devices
+pwn-modbus(198.51.100.7)> run ev-charger evse-overload  # breaker trips — watch the HMI
+pwn-modbus(198.51.100.7)> run ev-charger evse-restore
+pwn-modbus(198.51.100.7)> path heat-pump                # run a device's whole attack path
+```
+
+![The attacker terminal: a green-on-black hacker console showing the pwn-modbus ASCII banner, fake recon that finds the exposed host, the framework fingerprinting all seven PLCs behind the gateway, and a real evse-overload run reporting OVERLOAD / DLM_DEFEATED / BREAKER_TRIP](docs/assets/attacker.png)
+
+The banner and recon are theater, but `run`/`path` drive the real `pwn-attacker` over Modbus, so the HMI reacts live. Without the exposed overlay the attacker can't route to the PLCs and `run` fails — the segmentation lesson, demonstrated from the browser.
+
+Prefer to drive it by hand? The raw CLI the terminal calls is still there:
 
 ```bash
 C="docker compose -f docker-compose.yml -f docker-compose.exposed.yml run --rm attacker pwn-attacker"
@@ -297,9 +314,12 @@ uv run pwn-ups        # UPS on 127.0.0.1:5025
 uv run pwn-evcharger  # EV charger on 127.0.0.1:5026
 uv run pwn-gateway    # ICS gateway on :8001
 uv run pwn-hmi        # dashboard on http://localhost:8000
+uv run pwn-attacker-web  # attacker terminal on http://localhost:1337
 ```
 
-Then attack the (locally exposed) PLCs — the attacker defaults to the right port per scenario (`5020` for solar, `5021` for `hp-*`, `5022` for `meter-*`, `5023` for `mvhr-*`, `5024` for `vfd-*`, `5025` for `ups-*`, `5026` for `evse-*`):
+Then open the **attacker terminal** at [http://localhost:1337](http://localhost:1337) and drive the attacks from there (`pwn-modbus <ip>` → `run <device> <command>` → watch [http://localhost:8000](http://localhost:8000)). Locally it targets the PLCs on their `127.0.0.1` ports, so no overlay is needed.
+
+Or run the CLI directly — the attacker defaults to the right port per scenario (`5020` for solar, `5021` for `hp-*`, `5022` for `meter-*`, `5023` for `mvhr-*`, `5024` for `vfd-*`, `5025` for `ups-*`, `5026` for `evse-*`):
 
 ```bash
 uv run pwn-attacker recon           # solar

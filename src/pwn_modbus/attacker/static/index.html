@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>pwnbox — pwn-modbus</title>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <div id="crt">
+    <div id="screen" aria-live="polite"></div>
+    <div id="inputline">
+      <span id="prompt" class="prompt"></span>
+      <span id="cmd"></span><span id="cursor">█</span>
+    </div>
+  </div>
+  <!-- A real but offscreen input so mobile keyboards and IME work; desktop uses keydown. -->
+  <input id="hidden" autocomplete="off" autocapitalize="off" spellcheck="false" />
+  <script src="/static/app.js" type="module"></script>
+</body>
+</html>

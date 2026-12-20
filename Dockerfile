@@ -11,4 +11,4 @@ RUN uv sync --no-dev
 ENV PATH="/app/.venv/bin:$PATH"
 
 # Default command just prints the available console scripts.
-CMD ["python", "-c", "print('pwn-modbus image. Run one of: pwn-plc, pwn-heatpump, pwn-meter, pwn-mvhr, pwn-vfd, pwn-ups, pwn-evcharger, pwn-gateway, pwn-hmi, pwn-attacker')"]
+CMD ["python", "-c", "print('pwn-modbus image. Run one of: pwn-plc, pwn-heatpump, pwn-meter, pwn-mvhr, pwn-vfd, pwn-ups, pwn-evcharger, pwn-gateway, pwn-hmi, pwn-attacker, pwn-attacker-web')"]
