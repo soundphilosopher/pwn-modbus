@@ -32,9 +32,10 @@ This project makes that real: a simulated **smart home** — a solar-inverter PL
 | **MVHR PLC** | A fake ventilation unit (mechanical ventilation with heat recovery): supply/extract/outdoor/exhaust temps, indoor **CO₂** and humidity, fan speeds, heat-recovery %, summer bypass and filter status, with writable fan level, mode, CO₂ target and exchanger frost protection. | `pymodbus` |
 | **VFD PLC** | A fake variable-frequency drive on a pressure-boost water pump: output frequency, motor speed/current/power, delivered **pressure** and flow, DC-bus and motor temperature, with a writable pressure/frequency setpoint, frequency ceiling and anti-short-cycle minimum run time — driven by a pump affinity-law model. | `pymodbus` |
 | **UPS PLC** | A fake uninterruptible power supply: input/output voltage and frequency, **load** and **battery** percentage, battery voltage/temperature, estimated runtime and operating status, with a writable output relay, charger, audible alarm and battery self-test — driven by a charge/discharge model. | `pymodbus` |
+| **EV charger PLC** | A fake EVSE wallbox: per-phase voltage, charging **current** and power, session/lifetime energy, vehicle state-of-charge, connector temperature and charger state, with a writable charge-enable, **current limit**, cable rating, phase mode and **dynamic load management** toggle — driven by a charging model where defeating load management overloads the supply and trips the breaker. | `pymodbus` |
 | **Gateway (ICS)** | Polls every PLC over Modbus, decodes them into clean JSON with a combined home-energy summary, translates config back into Modbus writes, runs the **home-energy manager (HEMS)** that drives SG Ready from the meter's PV surplus, and cross-checks the meter against the inverter to flag tampering. | `FastAPI` |
-| **HMI** | A dark SCADA-style web dashboard: live home power-flow graph, solar-inverter, heat-pump, ventilation, water-pump and UPS panels with controls, gauges for the key safety metrics, and a grid-meter panel with a tamper warning. | `FastAPI` + WebSocket + `Chart.js` |
-| **Attacker** | A CLI of unauthenticated Modbus attacks against every PLC: recon, full read, kill-switch/throttle/over-voltage (solar), freeze/scald/Legionella/disable-protection/compressor-abuse (heat pump), meter spoof/overbill/blackout that falsify readings and hijack the HEMS, ventilation stop/overspeed/frost-off, water-pump overpressure/short-cycle/stop, and UPS kill/drain/silence. | `pwntools` + `pymodbus` |
+| **HMI** | A dark SCADA-style web dashboard: live home power-flow graph, solar-inverter, heat-pump, ventilation, water-pump, UPS and EV-charger panels with controls, gauges for the key safety metrics, and a grid-meter panel with a tamper warning. | `FastAPI` + WebSocket + `Chart.js` |
+| **Attacker** | A CLI of unauthenticated Modbus attacks against every PLC: recon, full read, kill-switch/throttle/over-voltage (solar), freeze/scald/Legionella/disable-protection/compressor-abuse (heat pump), meter spoof/overbill/blackout that falsify readings and hijack the HEMS, ventilation stop/overspeed/frost-off, water-pump overpressure/short-cycle/stop, UPS kill/drain/silence, and EV-charger overload/throttle/stop. | `pwntools` + `pymodbus` |
 
 ### Architecture
 
@@ -49,6 +50,7 @@ flowchart LR
         MV["MVHR PLC<br/>CO2 · Modbus/TCP :502"]
         VF["VFD pump PLC<br/>pressure · Modbus/TCP :502"]
         UP["UPS PLC<br/>battery · Modbus/TCP :502"]
+        EV["EV charger PLC<br/>current limit · Modbus/TCP :502"]
     end
 
     GW["Gateway / ICS<br/>+ energy manager (HEMS)<br/>:8001"]
@@ -67,6 +69,7 @@ flowchart LR
     MV <-->|Modbus/TCP| GW
     VF <-->|Modbus/TCP| GW
     UP <-->|Modbus/TCP| GW
+    EV <-->|Modbus/TCP| GW
     GW <-->|REST / WebSocket| HMI
     Browser --> HMI
     ATT -. "Modbus/TCP, no auth (exposed overlay only)" .-> PLC
@@ -75,8 +78,9 @@ flowchart LR
     ATT -. "no auth (exposed overlay only)" .-> MV
     ATT -. "no auth (exposed overlay only)" .-> VF
     ATT -. "no auth (exposed overlay only)" .-> UP
+    ATT -. "no auth (exposed overlay only)" .-> EV
 
-    linkStyle 8,9,10,11,12,13 stroke:#dc3c3d,stroke-width:2px
+    linkStyle 9,10,11,12,13,14,15 stroke:#dc3c3d,stroke-width:2px
 ```
 
 The gateway is the only component on both `field_net` and `control_net`, so in the secure topology it is the sole path to the PLCs.
@@ -167,6 +171,18 @@ Over unauthenticated Modbus the attacker can:
 - `ups-drain` — disable the charger and hold a battery self-test, so the UPS runs the load off its battery and never refills it (`ON_BATTERY`/`CHARGER_OFF` → `LOW_BATTERY`): the battery empties and the *next* real outage drops the load with no warning;
 - `ups-silence` — mute the audible alarm, so the on-battery and low-battery conditions above make no sound to anyone standing by the rack.
 
+### EV charger (EVSE)
+
+Home EV chargers (KEBA, go-e, Alfen, ABB, Wallbox, Mennekes, ...) are managed over Modbus/TCP on the local network — OCPP is the cloud side, Modbus is how a home-energy manager talks to the box on the LAN. The one control that matters most is the **charging current limit** in amps: the energy manager raises and lowers it to do **dynamic load management (DLM)**, keeping the car's draw under the main fuse (and soaking up PV surplus). The box trusts that number completely.
+
+Over unauthenticated Modbus the attacker can:
+
+- `evse-overload` — switch DLM off and lift the current limit to the cable's rating, so the box draws past the connection's budget (`OVERLOAD` / `DLM_DEFEATED`); sustained, the upstream breaker trips (`BREAKER_TRIP` → `FAULT`) and charging — and whatever shares that circuit — drops;
+- `evse-throttle` — pin the limit to the 6 A minimum, so the car charges at a trickle and is nowhere near full when it's needed;
+- `evse-stop` — clear the charge enable, so the car silently never charges at all.
+
+This is the same lesson as the heat pump and the pump drive, on a device that routinely moves 11–22 kW: a writable setpoint with no identity on the wire is a setpoint anyone can move.
+
 ---
 
 ## Requirements
@@ -253,6 +269,13 @@ $C --host ups --port 502 ups-kill                 # open the output relay → cu
 $C --host ups --port 502 ups-drain                # charger off + self-test → empty the battery
 $C --host ups --port 502 ups-silence              # mute the audible alarm
 $C --host ups --port 502 ups-restore              # reset to safe defaults
+
+# EV charger (--host evcharger --port 502)
+$C --host evcharger --port 502 evse-dump          # reads the charger, no auth
+$C --host evcharger --port 502 evse-overload      # defeat load management → trip the breaker
+$C --host evcharger --port 502 evse-throttle      # pin the limit to 6 A → car charges at a trickle
+$C --host evcharger --port 502 evse-stop          # clear the enable → car never charges
+$C --host evcharger --port 502 evse-restore       # reset to safe defaults
 ```
 
 Every one of those took no password, no key, no exploit — just a TCP connection.
@@ -271,11 +294,12 @@ uv run pwn-meter      # grid meter on 127.0.0.1:5022
 uv run pwn-mvhr       # ventilation on 127.0.0.1:5023
 uv run pwn-vfd        # water pump on 127.0.0.1:5024
 uv run pwn-ups        # UPS on 127.0.0.1:5025
+uv run pwn-evcharger  # EV charger on 127.0.0.1:5026
 uv run pwn-gateway    # ICS gateway on :8001
 uv run pwn-hmi        # dashboard on http://localhost:8000
 ```
 
-Then attack the (locally exposed) PLCs — the attacker defaults to the right port per scenario (`5020` for solar, `5021` for `hp-*`, `5022` for `meter-*`, `5023` for `mvhr-*`, `5024` for `vfd-*`, `5025` for `ups-*`):
+Then attack the (locally exposed) PLCs — the attacker defaults to the right port per scenario (`5020` for solar, `5021` for `hp-*`, `5022` for `meter-*`, `5023` for `mvhr-*`, `5024` for `vfd-*`, `5025` for `ups-*`, `5026` for `evse-*`):
 
 ```bash
 uv run pwn-attacker recon           # solar
@@ -302,6 +326,10 @@ uv run pwn-attacker vfd-restore
 uv run pwn-attacker ups-dump        # UPS
 uv run pwn-attacker ups-kill        # cut the protected load
 uv run pwn-attacker ups-restore
+
+uv run pwn-attacker evse-dump       # EV charger
+uv run pwn-attacker evse-overload   # defeat load management → trip the breaker
+uv run pwn-attacker evse-restore
 ```
 
 Configuration is environment-driven; see [`.env.example`](.env.example). To use it: `uv run --env-file .env pwn-plc`.
@@ -354,9 +382,10 @@ src/pwn_modbus/
   mvhr/           # ventilation server + CO2/heat-recovery simulation + control policy
   vfd/            # water-pump VFD server + pump affinity-law simulation + control policy
   ups/            # UPS server + battery charge/discharge simulation + control policy
+  evcharger/      # EV-charger (EVSE) server + charging simulation + load-management policy
   gateway/        # Modbus client for every device + FastAPI REST + the HEMS loop
   hmi/            # FastAPI + WebSocket + Chart.js smart-home dashboard (+ SVG gauges)
-  attacker/       # recon (pwntools) + solar, heat-pump, meter, MVHR, VFD and UPS scenarios (pymodbus)
+  attacker/       # recon (pwntools) + solar, heat-pump, meter, MVHR, VFD, UPS and EV-charger scenarios (pymodbus)
 ```
 
 ## License

@@ -294,6 +294,41 @@ function renderUps(u) {
   }
 }
 
+// --- EV charger + charging-power gauge ---------------------------------------
+const evPowerGauge = makeGauge(el("ev-power-gauge"), {
+  min: 0,
+  max: 24000,
+  unit: "W",
+  zones: [
+    { from: 0, to: 12000, color: C.export }, // normal charging
+    { from: 12000, to: 18000, color: WARN }, // heavy
+    { from: 18000, to: 24000, color: CRIT }, // over the supply budget
+  ],
+});
+const EV_STATE_CLASS = { CHARGING: "good", CONNECTED: "", IDLE: "", SUSPENDED: "warn", FAULT: "crit" };
+
+function renderEvcharger(e) {
+  if (!e) { el("ev-sub").textContent = "offline"; return; }
+  el("ev-sub").textContent = `${e.model} · ${e.state_name}`;
+  const badge = el("ev-state");
+  badge.className = "badge " + (EV_STATE_CLASS[e.state_name] || "");
+  el("ev-state-text").textContent = e.state_name;
+  el("ev-current").textContent = `${e.current_a} A · ${e.phases}-phase`;
+  el("ev-soc").textContent = `${e.soc_pct} %`;
+  el("ev-energy").textContent = `${fmt(e.session_wh)} Wh`;
+  el("ev-temp").textContent = `${e.temp_c} °C`;
+  el("ev-limit").textContent = `${e.current_limit_a} A · DLM ${e.dlm_enabled ? "on" : "OFF"}`;
+  evPowerGauge.update(e.power_w, `${(e.power_w / 1000).toFixed(1)} kW`);
+
+  const risk = el("ev-risk");
+  if (e.risks && e.risks.length) {
+    risk.hidden = false;
+    risk.textContent = "⚠ " + e.risks.join(", ").replaceAll("_", " ").toLowerCase();
+  } else {
+    risk.hidden = true;
+  }
+}
+
 // --- Devices home: compact per-device state cards ----------------------------
 function badgeHtml(text, cls) {
   return `<span class="badge ${cls}"><span class="bdot"></span>${text}</span>`;
@@ -318,7 +353,7 @@ function card({ name, offline, badge, metric, sub, warn }) {
 }
 
 function renderDevices(t) {
-  const s = t.solar, hp = t.heatpump, m = t.meter, v = t.mvhr, p = t.vfd, u = t.ups, home = t.home;
+  const s = t.solar, hp = t.heatpump, m = t.meter, v = t.mvhr, p = t.vfd, u = t.ups, e = t.evcharger, home = t.home;
   const cards = [];
 
   cards.push(card({
@@ -371,6 +406,14 @@ function renderDevices(t) {
     sub: `${u.load_pct}% load · ${u.runtime_min >= 999 ? "—" : u.runtime_min + " min"} runtime`,
     warn: riskText(u.risks),
   } : { name: "UPS", offline: true }));
+
+  cards.push(card(e ? {
+    name: "EV charger",
+    badge: badgeHtml(e.state_name, EV_STATE_CLASS[e.state_name] || ""),
+    metric: `${(e.power_w / 1000).toFixed(1)}<span class="unit">kW</span>`,
+    sub: `${e.current_a} A · ${e.soc_pct}% battery`,
+    warn: riskText(e.risks),
+  } : { name: "EV charger", offline: true }));
 
   el("device-cards").innerHTML = cards.join("");
 }
@@ -432,6 +475,12 @@ const fields = {
   "u-alarm": { dev: "ups", key: "alarm_enabled", get: (u) => u.alarm_enabled, ...CB },
   "u-selftest": { dev: "ups", key: "self_test", get: (u) => u.self_test, ...CB },
   "u-lowbatt": { dev: "ups", key: "low_batt_threshold_pct", get: (u) => u.low_batt_threshold_pct, ...NUM },
+  // EV charger
+  "ec-enable": { dev: "evcharger", key: "charge_enabled", get: (e) => e.enabled, ...CB },
+  "ec-dlm": { dev: "evcharger", key: "dlm_enabled", get: (e) => e.dlm_enabled, ...CB },
+  "ec-limit": { dev: "evcharger", key: "current_limit_a", get: (e) => e.current_limit_a, ...NUM },
+  "ec-phase": { dev: "evcharger", key: "phase_mode", get: (e) => e.phase_mode, set: (el2, x) => (el2.value = String(x)), read: (el2) => Number(el2.value) },
+  "ec-hwmax": { dev: "evcharger", key: "hw_max_a", get: (e) => e.hw_max_a, ...NUM },
 };
 const dirty = new Set();
 
@@ -462,6 +511,7 @@ for (const [id, f] of Object.entries(fields)) {
     dirty.add(id);
     if (id === "c-limit-pct") el("c-limit-val").textContent = node.value;
     if (id === "v-fan-level") el("v-fan-val").textContent = node.value;
+    if (id === "ec-limit") el("ec-limit-val").textContent = node.value;
   });
   node.addEventListener("change", () => {
     dirty.add(id);
@@ -489,6 +539,8 @@ function syncForm(sources) {
     el("c-limit-val").textContent = Math.round(sources.solar.power_limit_pct);
   if (sources.mvhr && !dirty.has("v-fan-level"))
     el("v-fan-val").textContent = sources.mvhr.fan_level;
+  if (sources.evcharger && !dirty.has("ec-limit"))
+    el("ec-limit-val").textContent = Math.round(sources.evcharger.current_limit_a);
 }
 
 // --- websocket ---------------------------------------------------------------
@@ -507,7 +559,7 @@ function connect() {
     setLink(true, "live");
     const label = new Date().toLocaleTimeString();
     const solar = t.solar, hp = t.heatpump;
-    const sources = { solar, heatpump: hp, meter: t.meter, mvhr: t.mvhr, vfd: t.vfd, ups: t.ups };
+    const sources = { solar, heatpump: hp, meter: t.meter, mvhr: t.mvhr, vfd: t.vfd, ups: t.ups, evcharger: t.evcharger };
 
     renderHome(t.home);
     renderDevices(t);
@@ -517,6 +569,7 @@ function connect() {
     renderMvhr(t.mvhr);
     renderVfd(t.vfd);
     renderUps(t.ups);
+    renderEvcharger(t.evcharger);
     pushPoint(label, t.home, hp ? hp.elec_w : 0);
 
     el("device-sub").textContent =

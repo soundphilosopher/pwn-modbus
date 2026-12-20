@@ -24,6 +24,7 @@ from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
 from .. import config
+from ..evcharger import registers as evse_reg
 from ..heatpump import registers as hp
 from ..meter import registers as meter_reg
 from ..mvhr import registers as mvhr_reg
@@ -32,6 +33,7 @@ from ..ups import registers as ups_reg
 from ..vfd import registers as vfd_reg
 from .modbus_client import (
     DeviceLink,
+    decode_evcharger,
     decode_heatpump,
     decode_meter,
     decode_mvhr,
@@ -96,6 +98,14 @@ class UpsConfig(BaseModel):
     low_batt_threshold_pct: int | None = Field(default=None, ge=0, le=100)
 
 
+class EvChargerConfig(BaseModel):
+    charge_enabled: bool | None = None
+    current_limit_a: float | None = Field(default=None, ge=0, le=80)
+    hw_max_a: float | None = Field(default=None, ge=0, le=80)
+    phase_mode: int | None = Field(default=None, ge=1, le=3)
+    dlm_enabled: bool | None = None
+
+
 class ConfigRequest(BaseModel):
     solar: SolarConfig | None = None
     heatpump: HeatPumpConfig | None = None
@@ -103,6 +113,7 @@ class ConfigRequest(BaseModel):
     mvhr: MvhrConfig | None = None
     vfd: VfdConfig | None = None
     ups: UpsConfig | None = None
+    evcharger: EvChargerConfig | None = None
 
 
 class _State:
@@ -201,6 +212,12 @@ async def _poll_loop(links: dict[str, DeviceLink]) -> None:
             except Exception as exc:  # noqa: BLE001 - ups optional / may be down
                 log.warning("ups poll failed: %s", exc)
 
+            evcharger = None
+            try:
+                evcharger = decode_evcharger(await links["evcharger"].read_store())
+            except Exception as exc:  # noqa: BLE001 - ev charger optional / may be down
+                log.warning("ev charger poll failed: %s", exc)
+
             state.telemetry = {
                 "solar": solar,
                 "heatpump": heatpump,
@@ -208,6 +225,7 @@ async def _poll_loop(links: dict[str, DeviceLink]) -> None:
                 "mvhr": mvhr,
                 "vfd": vfd,
                 "ups": ups,
+                "evcharger": evcharger,
                 "home": _home_summary(solar, heatpump, meter),
             }
             state.error = None
@@ -228,12 +246,15 @@ async def lifespan(app: FastAPI):
         "mvhr": DeviceLink(config.MVHR_HOST, config.MVHR_PORT, config.MVHR_UNIT_ID, mvhr_reg),
         "vfd": DeviceLink(config.VFD_HOST, config.VFD_PORT, config.VFD_UNIT_ID, vfd_reg),
         "ups": DeviceLink(config.UPS_HOST, config.UPS_PORT, config.UPS_UNIT_ID, ups_reg),
+        "evcharger": DeviceLink(
+            config.EVCHARGER_HOST, config.EVCHARGER_PORT, config.EVCHARGER_UNIT_ID, evse_reg
+        ),
     }
     app.state.links = links
     task = asyncio.create_task(_poll_loop(links))
     log.info(
         "gateway polling solar@%s:%d, heatpump@%s:%d, meter@%s:%d, mvhr@%s:%d, "
-        "vfd@%s:%d, ups@%s:%d",
+        "vfd@%s:%d, ups@%s:%d, evcharger@%s:%d",
         config.PLC_HOST,
         config.PLC_PORT,
         config.HEATPUMP_HOST,
@@ -246,6 +267,8 @@ async def lifespan(app: FastAPI):
         config.VFD_PORT,
         config.UPS_HOST,
         config.UPS_PORT,
+        config.EVCHARGER_HOST,
+        config.EVCHARGER_PORT,
     )
     try:
         yield
@@ -407,6 +430,26 @@ async def _apply_ups(link: DeviceLink, u: UpsConfig) -> list[str]:
     return applied
 
 
+async def _apply_evcharger(link: DeviceLink, u: EvChargerConfig) -> list[str]:
+    applied: list[str] = []
+    if u.charge_enabled is not None:
+        await link.write_raw("ChargeEnable", 1 if u.charge_enabled else 0)
+        applied.append("charge_enabled")
+    if u.current_limit_a is not None:
+        await link.write_scaled("Cur_Set", u.current_limit_a)
+        applied.append("current_limit_a")
+    if u.hw_max_a is not None:
+        await link.write_scaled("Cur_HwMax", u.hw_max_a)
+        applied.append("hw_max_a")
+    if u.phase_mode is not None:
+        await link.write_raw("PhaseMode", u.phase_mode)
+        applied.append("phase_mode")
+    if u.dlm_enabled is not None:
+        await link.write_raw("DLM_Ena", 1 if u.dlm_enabled else 0)
+        applied.append("dlm_enabled")
+    return applied
+
+
 @app.post("/config")
 async def set_config(req: ConfigRequest) -> dict:
     links: dict[str, DeviceLink] = app.state.links
@@ -424,6 +467,8 @@ async def set_config(req: ConfigRequest) -> dict:
             applied["vfd"] = await _apply_vfd(links["vfd"], req.vfd)
         if req.ups is not None:
             applied["ups"] = await _apply_ups(links["ups"], req.ups)
+        if req.evcharger is not None:
+            applied["evcharger"] = await _apply_evcharger(links["evcharger"], req.evcharger)
     except OSError as exc:
         raise HTTPException(502, f"Modbus write failed: {exc}") from exc
     return {"applied": applied}
