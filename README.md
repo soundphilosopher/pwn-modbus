@@ -11,7 +11,7 @@ This project makes that real: a simulated **smart home** — a solar-inverter PL
 > against **this lab's own PLC**. Pointing them at any device you do not own and have
 > explicit permission to test is illegal. Don't.
 
-![The pwn-modbus smart-home HMI: a left navigation (Devices, Monitoring, Device Configuration) beside the Devices home — energy tiles on top and a live status card for every connected device (solar inverter, heat pump, ventilation, water pump, grid meter, UPS) below](docs/assets/hmi.png)
+![The pwn-modbus smart-home HMI: a left navigation (Devices, Monitoring, Device Configuration) beside the Devices home — energy tiles on top and a live status card for every connected device (solar inverter, heat pump, ventilation, water pump, grid meter, backup power (UPS) and EV charger) below](docs/assets/hmi.png)
 
 *The operator HMI — a left navigation splits it into **Devices** (the home overview shown here: energy tiles and a live status card per device), **Monitoring** (the home power-flow graph plus each device's readouts and gauges) and **Device Configuration** (every device's controls, which write straight through to the PLCs over Modbus). The same unauthenticated registers are driven by the energy manager — and by anyone else who can reach the wire.*
 

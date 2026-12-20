@@ -91,7 +91,7 @@ mitigation**) is the whole point; see [05 · consequence rating](05-threat-model
 50 Hz rating), then commands that speed — the ceiling is a protection setpoint, so the attack
 is "disable the limit, then exceed it."
 
-## UPS — backup power
+## Backup power (UPS)
 
 | Attack | Registers written | Observable effect | Consequence | ATT&CK |
 | --- | --- | --- | --- | --- |
