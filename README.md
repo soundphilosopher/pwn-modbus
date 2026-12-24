@@ -9,7 +9,8 @@ This project makes that real: a simulated **smart home** — a solar-inverter PL
 > ⚠️ **Scope & ethics.** Everything here is *simulated* and runs on your own machine /
 > a local Docker network. The included attacker tools exist to demonstrate the risk
 > against **this lab's own PLC**. Pointing them at any device you do not own and have
-> explicit permission to test is illegal. Don't.
+> explicit permission to test is illegal. Don't. See [**SECURITY.md**](SECURITY.md)
+> for the full scope, ethics and responsible-disclosure policy.
 
 ![The pwn-modbus smart-home HMI: a left navigation (Devices, Monitoring, Device Configuration) beside the Devices home — energy tiles on top and a live status card for every connected device (solar inverter, heat pump, ventilation, water pump, grid meter, backup power (UPS) and EV charger) below](docs/assets/hmi.png)
 
