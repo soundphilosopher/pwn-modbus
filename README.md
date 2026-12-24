@@ -16,10 +16,11 @@ This project makes that real: a simulated **smart home** — a solar-inverter PL
 
 *The operator HMI — a left navigation splits it into **Devices** (the home overview shown here: energy tiles and a live status card per device), **Monitoring** (the home power-flow graph plus each device's readouts and gauges) and **Device Configuration** (every device's controls, which write straight through to the PLCs over Modbus). The same unauthenticated registers are driven by the energy manager — and by anyone else who can reach the wire.*
 
-> 📖 **Going deeper?** The [**handbook**](docs/README.md) covers OT/ICS in the private &
-> small-vendor sector: architecture, attack surface, threat model, a deep dive on each
-> attack, mitigations, and a categorized [glossary](docs/handbook/glossary.md) and
-> [link gallery](docs/handbook/links.md).
+> 📖 **Going deeper?** The [**handbook**](https://github.com/soundphilosopher/pwn-modbus/wiki)
+> (project wiki) covers OT/ICS in the private & small-vendor sector: architecture, attack
+> surface, threat model, a deep dive on each attack, mitigations, and a categorized
+> [glossary](https://github.com/soundphilosopher/pwn-modbus/wiki/glossary) and
+> [link gallery](https://github.com/soundphilosopher/pwn-modbus/wiki/links).
 
 ---
 
